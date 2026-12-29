@@ -10,41 +10,198 @@
       <canvas id="game-canvas"></canvas>
       <div id="labels-layer"></div>
 
-      <header class="hud-top-left">
-        <div class="brand-badge">
-          <span class="dot"></span>
-          <div>
-            <h1>La Albuera</h1>
-            <p class="subtitle">Malha Viária Real • Badajoz, Espanha</p>
+      <!-- 3D Live Main Menu Overlay -->
+      <div class="menu-overlay" id="main-menu-overlay">
+        <div class="menu-panel" id="menu-home-view">
+          <div class="menu-logo">
+            <span class="menu-logo-dot"></span>
+            <span class="menu-kicker">LOGÍSTICA • EXTREMADURA</span>
+          </div>
+          <h1 class="menu-title">Company Manager</h1>
+          <p class="menu-subtitle">La Albuera, Espanha — Comece com uma van e construa sua transportadora nas ruas reais da cidade.</p>
+
+          <div class="menu-actions">
+            <button class="menu-btn menu-btn-primary" id="btn-new-company">🚚 Nova Empresa</button>
+            <button class="menu-btn menu-btn-secondary" id="btn-continue-company" disabled>
+              <span>▶️ Continuar</span>
+              <small id="continue-meta">Nenhum jogo salvo</small>
+            </button>
+            <button class="menu-btn menu-btn-ghost" id="btn-open-settings">⚙️ Configurações</button>
           </div>
         </div>
-        <div class="stats-pill" id="map-stats">Carregando malha OSM...</div>
-      </header>
 
-      <aside class="hud-top-right">
-        <div class="compass-box" id="compass" title="Clique para alinhar ao Norte">
-          <span class="compass-needle" id="compass-needle">N</span>
-        </div>
-        <div class="zoom-readout" id="camera-readout">Alt: — m • Incl: —°</div>
-      </aside>
+        <!-- New Company Creation View -->
+        <div class="menu-panel hidden" id="menu-create-view">
+          <span class="menu-kicker">NOVA TRANSPORTADORA</span>
+          <h2 class="menu-view-title">Crie sua Empresa</h2>
 
-      <footer class="hud-bottom-left">
-        <div class="controls-hint">
-          <span><kbd>Arrastar Esq.</kbd> Mover mapa</span>
-          <span><kbd>Scroll</kbd> Zoom</span>
-          <span><kbd>Botão do Scroll</kbd> Inclinar / Girar</span>
-          <span><kbd>Botão Dir.</kbd> Inclinar / Girar</span>
-          <span><kbd>R</kbd> Resetar câmera</span>
+          <label class="field-label" for="company-name-input">Nome da transportadora</label>
+          <input
+            id="company-name-input"
+            class="text-input"
+            type="text"
+            maxlength="28"
+            value="Albuera Express"
+            placeholder="Ex.: Albuera Express"
+          />
+
+          <span class="field-label">Cor da frota e da sede</span>
+          <div class="color-picker-row" id="fleet-color-picker"></div>
+
+          <div class="menu-create-actions">
+            <button class="menu-btn menu-btn-ghost" id="btn-back-from-create">Voltar</button>
+            <button class="menu-btn menu-btn-primary" id="btn-start-company">Começar em La Albuera</button>
+          </div>
         </div>
-      </footer>
+
+        <!-- Settings View -->
+        <div class="menu-panel hidden" id="menu-settings-view">
+          <span class="menu-kicker">CONFIGURAÇÕES</span>
+          <h2 class="menu-view-title">Preferências</h2>
+          <label class="toggle-row">
+            <span>Exibir grade de planejamento no mapa (Tecla G)</span>
+            <input type="checkbox" id="setting-grid-toggle" />
+          </label>
+          <div class="settings-controls-box">
+            <strong>Controles rápidos</strong>
+            <p>• <b>Arrastar Esq. / WASD:</b> Mover mapa</p>
+            <p>• <b>Scroll:</b> Zoom • <b>Botão do Scroll / Dir.:</b> Inclinar e girar</p>
+            <p>• <b>1 / 2 / 3 (ou C):</b> Mapa / Seguir Van / Câmera Interna</p>
+            <p>• <b>[ / ]:</b> Velocidade DEV (1x a 10x)</p>
+          </div>
+          <button class="menu-btn menu-btn-ghost" id="btn-back-from-settings">Voltar</button>
+        </div>
+      </div>
+
+      <!-- Manual Cargo Loading Modal (Truck Rear Open) -->
+      <div class="cargo-modal-backdrop hidden" id="cargo-load-modal" role="dialog" aria-modal="true">
+        <div class="cargo-modal">
+          <div class="cargo-modal-header">
+            <div>
+              <span class="menu-kicker">SEDE • CARREGAMENTO MANUAL</span>
+              <h2>Carregue sua Van #01</h2>
+              <p>Clique nos 4 produtos abaixo para colocá-los na carroceria antes de sair para a rota.</p>
+            </div>
+            <div class="cargo-counter" id="cargo-counter">0 / 4</div>
+          </div>
+
+          <!-- Open rear truck cargo bay visualization -->
+          <div class="truck-rear-stage">
+            <div class="truck-door truck-door-left"></div>
+            <div class="truck-bay">
+              <div class="truck-bay-roof">VAN #01 — BAÚ ABERTO</div>
+              <div class="truck-slots" id="truck-slots">
+                <div class="truck-slot" data-slot="0"><span>Vazio</span></div>
+                <div class="truck-slot" data-slot="1"><span>Vazio</span></div>
+                <div class="truck-slot" data-slot="2"><span>Vazio</span></div>
+                <div class="truck-slot" data-slot="3"><span>Vazio</span></div>
+              </div>
+              <div class="truck-bumper">
+                <span class="taillight"></span>
+                <span class="plate">BA-LA-01</span>
+                <span class="taillight"></span>
+              </div>
+            </div>
+            <div class="truck-door truck-door-right"></div>
+          </div>
+
+          <!-- 4 clickable products -->
+          <div class="cargo-products-grid" id="cargo-products-grid"></div>
+
+          <div class="cargo-modal-footer">
+            <span class="cargo-hint" id="cargo-hint">Clique nos 4 produtos para carregar o caminhão</span>
+            <button class="delivery-action-btn cargo-start-btn" id="btn-start-route" disabled>
+              🚚 Iniciar Rota (0/4)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Minimalist interior cabin windshield & dashboard overlay -->
+      <div class="cabin-overlay hidden" id="cabin-overlay" aria-hidden="true">
+        <div class="cabin-pillar cabin-pillar-left"></div>
+        <div class="cabin-pillar cabin-pillar-right"></div>
+        <div class="cabin-roof-visor">
+          <div class="cabin-mirror"></div>
+        </div>
+        <div class="cabin-dashboard">
+          <div class="cabin-wheel">
+            <div class="cabin-wheel-hub"></div>
+          </div>
+          <div class="cabin-gps">
+            <span class="gps-label">ROTA AUTOMÁTICA</span>
+            <strong id="cabin-gps-target">—</strong>
+            <span id="cabin-gps-dist">— m</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- In-Game HUD (hidden while on Main Menu) -->
+      <div class="game-hud hidden" id="game-hud">
+        <header class="hud-top-left">
+          <div class="brand-badge">
+            <span class="dot" id="hud-company-dot"></span>
+            <div>
+              <h1 id="hud-company-name">Albuera Express</h1>
+              <p class="subtitle">La Albuera • Van #01</p>
+            </div>
+            <div class="company-wallet">
+              <span class="wallet-money" id="wallet-money">€ 0</span>
+              <span class="wallet-deliveries" id="wallet-deliveries">0 entregas</span>
+            </div>
+            <button class="hud-menu-btn" id="btn-open-menu" title="Voltar ao Menu Principal">☰</button>
+          </div>
+          <div class="stats-pill" id="map-stats">Carregando malha OSM...</div>
+          <div class="route-pill" id="route-status">Parado na Sede — aguardando carregamento</div>
+        </header>
+
+        <aside class="hud-top-right">
+          <div class="speed-switcher" role="group" aria-label="Multiplicador de velocidade (Dev)" title="Velocidade da simulação (Teclas [ e ])">
+            <span class="speed-tag">DEV</span>
+            <button class="speed-btn active" data-speed="1">1x</button>
+            <button class="speed-btn" data-speed="2">2x</button>
+            <button class="speed-btn" data-speed="5">5x</button>
+            <button class="speed-btn" data-speed="10">10x</button>
+          </div>
+          <div class="camera-switcher" role="group" aria-label="Modo de câmera">
+            <button class="cam-btn active" data-cam="overview" title="Visão de cima (Tecla 1)">🗺️ Mapa</button>
+            <button class="cam-btn" data-cam="chase" title="Seguir van de perto (Tecla 2)">🚐 Seguir</button>
+            <button class="cam-btn" data-cam="interior" title="Câmera interna da cabine (Tecla 3)">🪟 Cabine</button>
+          </div>
+          <div class="compass-box" id="compass" title="Clique para alinhar ao Norte">
+            <span class="compass-needle" id="compass-needle">N</span>
+          </div>
+          <div class="zoom-readout" id="camera-readout">Alt: — m • Incl: —°</div>
+        </aside>
+
+        <!-- Interactive delivery prompt (Knock on door / Sign document) -->
+        <section class="delivery-card hidden" id="delivery-card" aria-live="polite">
+          <div class="delivery-card-head">
+            <span class="delivery-badge" id="delivery-badge">RESIDÊNCIA</span>
+            <span class="delivery-reward" id="delivery-reward">+€ 45</span>
+          </div>
+          <h2 id="delivery-title">Casa Família García</h2>
+          <p id="delivery-subtitle">Você chegou ao ponto de entrega.</p>
+          <div class="delivery-progress-wrap hidden" id="delivery-progress-wrap">
+            <div class="delivery-progress-bar" id="delivery-progress-bar"></div>
+          </div>
+          <button class="delivery-action-btn" id="delivery-action-btn">🚪 Bater na porta</button>
+        </section>
+
+        <footer class="hud-bottom-left">
+          <div class="controls-hint">
+            <span><kbd>1/2/3</kbd> Câmeras</span>
+            <span><kbd>[ / ]</kbd> Velocidade</span>
+            <span><kbd>Arrastar Esq.</kbd> Mover</span>
+            <span><kbd>Scroll</kbd> Zoom</span>
+            <span><kbd>Botão Scroll</kbd> Inclinar</span>
+            <span><kbd>G</kbd> Grade</span>
+            <span><kbd>R</kbd> Reset</span>
+          </div>
+        </footer>
+      </div>
 
       <div class="hud-bottom-right">
-        <div class="legend">
-          <span class="legend-item"><i class="swatch swatch-primary"></i>N-432</span>
-          <span class="legend-item"><i class="swatch swatch-secondary"></i>N-432a / N-435</span>
-          <span class="legend-item"><i class="swatch swatch-tertiary"></i>BA-006 / EX-363</span>
-          <span class="legend-item"><i class="swatch swatch-street"></i>Ruas</span>
-        </div>
         <div class="attribution">© OpenStreetMap contributors</div>
       </div>
     </div>

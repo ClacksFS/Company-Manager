@@ -59,6 +59,33 @@ export interface RoadGraph {
   edges: GraphEdge[];
 }
 
+export type LanduseCategory =
+  | 'orchard'
+  | 'farmland'
+  | 'meadow'
+  | 'wood'
+  | 'scrub'
+  | 'urban'
+  | 'commercial'
+  | 'industrial'
+  | 'water';
+
+export interface LandusePolygon {
+  id: number;
+  category: LanduseCategory;
+  rawKind: string;
+  name: string | null;
+  points: [number, number][];
+}
+
+export interface WaterwaySegment {
+  id: number;
+  type: string;
+  name: string | null;
+  width: number;
+  points: [number, number][];
+}
+
 export interface RegionMeta {
   id: string;
   name: string;
@@ -78,6 +105,8 @@ export interface RegionMeta {
     roadSegments: number;
     graphNodes: number;
     graphEdges: number;
+    landusePolygons?: number;
+    waterways?: number;
     highwayRefs: string[];
     highwayLabels: number;
     streetLabels: number;
@@ -87,6 +116,8 @@ export interface RegionMeta {
 export interface RegionMapData {
   meta: RegionMeta;
   roads: RoadSegment[];
+  landusePolygons?: LandusePolygon[];
+  waterways?: WaterwaySegment[];
   highwayLabels: HighwayLabel[];
   streetLabels: StreetLabel[];
   graph: RoadGraph;

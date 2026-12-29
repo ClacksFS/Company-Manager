@@ -191,7 +191,7 @@ export class TrafficTester {
   }
 
   public update(dt: number): void {
-    const clampedDt = Math.min(dt, 0.05);
+    const clampedDt = Math.min(dt, 0.5);
 
     for (const v of this.vehicles) {
       let remaining = v.speed * clampedDt;

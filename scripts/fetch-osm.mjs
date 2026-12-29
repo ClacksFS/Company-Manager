@@ -77,9 +77,12 @@ const OVERPASS_ENDPOINTS = [
 
 async function queryOverpass(bbox) {
   const query = `
-[out:json][timeout:45];
+[out:json][timeout:60];
 (
   way["highway"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});
+  way["landuse"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});
+  way["natural"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});
+  way["waterway"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});
 );
 out body;
 >;
@@ -146,6 +149,30 @@ function polylineMidpoint(points) {
   return { x: points[0][0], z: points[0][1], angle: 0 };
 }
 
+const LANDUSE_CATEGORIES = new Map([
+  ['orchard', 'orchard'],
+  ['vineyard', 'orchard'],
+  ['farmland', 'farmland'],
+  ['farmyard', 'farmland'],
+  ['meadow', 'meadow'],
+  ['grass', 'meadow'],
+  ['forest', 'wood'],
+  ['wood', 'wood'],
+  ['scrub', 'scrub'],
+  ['heath', 'scrub'],
+  ['grassland', 'meadow'],
+  ['residential', 'urban'],
+  ['commercial', 'commercial'],
+  ['retail', 'commercial'],
+  ['industrial', 'industrial'],
+  ['water', 'water'],
+  ['wetland', 'water'],
+  ['basin', 'water'],
+  ['reservoir', 'water'],
+]);
+
+const WATERWAY_TYPES = new Set(['river', 'stream', 'canal', 'ditch', 'drain']);
+
 function buildRegionData(region, osmData) {
   const nodeMap = new Map();
   const ways = [];
@@ -159,11 +186,58 @@ function buildRegionData(region, osmData) {
   }
 
   const roads = [];
+  const landusePolygons = [];
+  const waterways = [];
   const usedNodeIds = new Set();
   const edges = [];
 
   for (const way of ways) {
     const tags = way.tags || {};
+
+    // 1. Waterways (Ribera de La Albuera, streams, etc.)
+    if (tags.waterway && WATERWAY_TYPES.has(tags.waterway)) {
+      const points = [];
+      for (const nid of way.nodes || []) {
+        const pt = nodeMap.get(nid);
+        if (pt) points.push(pt);
+      }
+      if (points.length >= 2) {
+        waterways.push({
+          id: way.id,
+          type: tags.waterway,
+          name: tags.name || null,
+          width: tags.waterway === 'river' ? 14 : tags.waterway === 'stream' ? 8 : 5,
+          points,
+        });
+      }
+      continue;
+    }
+
+    // 2. Real landuse & natural terrain polygons (no buildings, no parks/monuments)
+    const rawKind = tags.landuse || tags.natural;
+    if (rawKind && LANDUSE_CATEGORIES.has(rawKind) && !tags.highway && !tags.building) {
+      const nodeIds = way.nodes || [];
+      const isClosed = nodeIds.length >= 4 && nodeIds[0] === nodeIds[nodeIds.length - 1];
+      if (isClosed) {
+        const points = [];
+        for (let i = 0; i < nodeIds.length - 1; i++) {
+          const pt = nodeMap.get(nodeIds[i]);
+          if (pt) points.push(pt);
+        }
+        if (points.length >= 3) {
+          landusePolygons.push({
+            id: way.id,
+            category: LANDUSE_CATEGORIES.get(rawKind),
+            rawKind,
+            name: tags.name || null,
+            points,
+          });
+        }
+      }
+      continue;
+    }
+
+    // 3. Road network
     const highway = tags.highway;
     if (!highway || !INCLUDED_HIGHWAYS.has(highway)) continue;
     // Skip unpaved agricultural tracks unless they have a name or ref
@@ -314,12 +388,16 @@ function buildRegionData(region, osmData) {
         roadSegments: roads.length,
         graphNodes: usedNodeIds.size,
         graphEdges: edges.length,
+        landusePolygons: landusePolygons.length,
+        waterways: waterways.length,
         highwayRefs: Array.from(byRef.keys()),
         highwayLabels: highwayLabels.length,
         streetLabels: streetLabels.length,
       },
     },
     roads,
+    landusePolygons,
+    waterways,
     highwayLabels,
     streetLabels,
     graph: {

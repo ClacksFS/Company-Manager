@@ -1,5 +1,12 @@
 import * as THREE from 'three';
 import type { HighwayLabel, RegionMapData, StreetLabel } from '../types/map';
+import type { DeliveryLocation } from './DeliverySystem';
+
+interface ProjectedLocationEl {
+  data: DeliveryLocation;
+  el: HTMLDivElement;
+  worldPos: THREE.Vector3;
+}
 
 interface ProjectedHighwayEl {
   data: HighwayLabel;
@@ -24,12 +31,28 @@ function getShieldClass(ref: string): string {
 
 export class LabelManager {
   private readonly container: HTMLElement;
+  private readonly locationEls: ProjectedLocationEl[] = [];
   private readonly highwayEls: ProjectedHighwayEl[] = [];
   private readonly streetEls: ProjectedStreetEl[] = [];
   private readonly projVec = new THREE.Vector3();
 
   constructor(container: HTMLElement) {
     this.container = container;
+  }
+
+  public addDeliveryLocations(locations: DeliveryLocation[]): void {
+    for (const loc of locations) {
+      const el = document.createElement('div');
+      const icon = loc.kind === 'base' ? '🏢' : loc.kind === 'house' ? '🏠' : '🏭';
+      el.className = `map-label location-pin location-${loc.kind}`;
+      el.textContent = `${icon} ${loc.name}`;
+      this.container.appendChild(el);
+      this.locationEls.push({
+        data: loc,
+        el,
+        worldPos: new THREE.Vector3(loc.buildingPos[0], 7.5, loc.buildingPos[1]),
+      });
+    }
   }
 
   public addRegionLabels(region: RegionMapData): void {
@@ -83,6 +106,27 @@ export class LabelManager {
       }
       return false;
     };
+
+    // 0. Always show Base and Delivery location pins cleanly
+    for (const item of this.locationEls) {
+      this.projVec.copy(item.worldPos).project(camera);
+      if (
+        this.projVec.z > 1 ||
+        this.projVec.x < -1.05 ||
+        this.projVec.x > 1.05 ||
+        this.projVec.y < -1.05 ||
+        this.projVec.y > 1.05
+      ) {
+        item.el.style.opacity = '0';
+        continue;
+      }
+
+      const sx = (this.projVec.x * 0.5 + 0.5) * width;
+      const sy = (-this.projVec.y * 0.5 + 0.5) * height;
+      occupied.push({ x: sx, y: sy, w: 120, h: 26 });
+      item.el.style.opacity = '1';
+      item.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+    }
 
     // 1. Always prioritize highway shields
     for (const item of this.highwayEls) {

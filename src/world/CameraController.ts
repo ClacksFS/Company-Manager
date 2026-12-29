@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import type { VanCameraAnchor } from './DeliverySystem';
+
+export type CameraMode = 'menu' | 'overview' | 'chase' | 'interior';
 
 export interface CameraBounds {
   minX: number;
@@ -49,6 +52,13 @@ export class CameraController {
   private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly tempVec = new THREE.Vector3();
 
+  private mode: CameraMode = 'menu';
+  private menuOrbitAngle = 0.35;
+  private followPos = new THREE.Vector3();
+  private followLookAt = new THREE.Vector3();
+  private followInitialized = false;
+  private bobPhase = 0;
+
   constructor(camera: THREE.PerspectiveCamera, domElement: HTMLElement) {
     this.camera = camera;
     this.domElement = domElement;
@@ -58,6 +68,33 @@ export class CameraController {
 
   public setBounds(bounds: CameraBounds): void {
     this.bounds = bounds;
+  }
+
+  public setMode(mode: CameraMode): void {
+    this.mode = mode;
+    this.followInitialized = false;
+    if (mode === 'interior') {
+      this.camera.fov = 66;
+      this.camera.near = 0.5;
+    } else if (mode === 'chase') {
+      this.camera.fov = 52;
+      this.camera.near = 1;
+    } else {
+      this.camera.fov = 45;
+      this.camera.near = 5;
+    }
+    this.camera.updateProjectionMatrix();
+  }
+
+  public focusOnPoint(x: number, z: number, distance = 980, pitch = 1.18): void {
+    this.desiredTarget.set(x, 0, z);
+    this.desiredDistance = distance;
+    this.desiredPitch = pitch;
+    this.desiredYaw = 0;
+  }
+
+  public getMode(): CameraMode {
+    return this.mode;
   }
 
   public resetView(): void {
@@ -106,6 +143,7 @@ export class CameraController {
   };
 
   private onPointerDown = (e: PointerEvent): void => {
+    if (this.mode !== 'overview') return;
     this.lastPointerX = e.clientX;
     this.lastPointerY = e.clientY;
 
@@ -156,6 +194,7 @@ export class CameraController {
   };
 
   private onWheel = (e: WheelEvent): void => {
+    if (this.mode !== 'overview') return;
     e.preventDefault();
 
     // Raycast ground point under cursor before zoom so zoom focuses where the user points
@@ -212,8 +251,30 @@ export class CameraController {
     );
   }
 
-  public update(dt: number): void {
+  public update(dt: number, vanAnchor?: VanCameraAnchor): void {
     const clampedDt = Math.min(dt, 0.05);
+
+    if (this.mode === 'menu') {
+      // Slow cinematic orbit over La Albuera while on the main menu
+      this.menuOrbitAngle += clampedDt * 0.075;
+      const radius = 1150;
+      const height = 640;
+      this.camera.position.set(
+        Math.sin(this.menuOrbitAngle) * radius,
+        height,
+        Math.cos(this.menuOrbitAngle) * radius,
+      );
+      this.camera.lookAt(0, 0, 20);
+      this.yaw = this.menuOrbitAngle;
+      this.pitch = 0.52;
+      this.distance = Math.hypot(radius, height);
+      return;
+    }
+
+    if (this.mode !== 'overview' && vanAnchor) {
+      this.updateFollowCamera(clampedDt, vanAnchor);
+      return;
+    }
 
     // Keyboard pan & orbit
     const moveSpeed = this.distance * 0.85 * clampedDt;
@@ -244,6 +305,74 @@ export class CameraController {
     this.yaw = THREE.MathUtils.lerp(this.yaw, this.desiredYaw, smooth);
 
     this.applyCameraTransform();
+  }
+
+  private updateFollowCamera(dt: number, anchor: VanCameraAnchor): void {
+    const fwdX = Math.sin(anchor.headingRad);
+    const fwdZ = Math.cos(anchor.headingRad);
+
+    if (this.mode === 'interior') {
+      // Driver eye position inside the van cabin, looking out the windshield
+      this.bobPhase += dt * (anchor.speed > 0.5 ? 10 : 1.5);
+      const bobY = anchor.speed > 0.5 ? Math.sin(this.bobPhase) * 0.045 : 0;
+
+      const desiredPos = new THREE.Vector3(
+        anchor.position.x + fwdX * 1.55,
+        anchor.position.y + 1.95 + bobY,
+        anchor.position.z + fwdZ * 1.55,
+      );
+      const desiredLook = new THREE.Vector3(
+        anchor.position.x + fwdX * 45,
+        anchor.position.y + 1.35,
+        anchor.position.z + fwdZ * 45,
+      );
+
+      if (!this.followInitialized) {
+        this.followPos.copy(desiredPos);
+        this.followLookAt.copy(desiredLook);
+        this.followInitialized = true;
+      } else {
+        const posSmooth = 1 - Math.exp(-18 * dt);
+        const lookSmooth = 1 - Math.exp(-10 * dt);
+        this.followPos.lerp(desiredPos, posSmooth);
+        this.followLookAt.lerp(desiredLook, lookSmooth);
+      }
+
+      this.camera.position.copy(this.followPos);
+      this.camera.lookAt(this.followLookAt);
+      this.yaw = Math.PI - anchor.headingRad;
+      this.pitch = 0.05;
+      this.distance = 45;
+      return;
+    }
+
+    // Chase camera: close behind and above the van
+    const desiredPos = new THREE.Vector3(
+      anchor.position.x - fwdX * 22,
+      anchor.position.y + 14.5,
+      anchor.position.z - fwdZ * 22,
+    );
+    const desiredLook = new THREE.Vector3(
+      anchor.position.x + fwdX * 12,
+      anchor.position.y + 1.4,
+      anchor.position.z + fwdZ * 12,
+    );
+
+    if (!this.followInitialized) {
+      this.followPos.copy(desiredPos);
+      this.followLookAt.copy(desiredLook);
+      this.followInitialized = true;
+    } else {
+      const smooth = 1 - Math.exp(-8 * dt);
+      this.followPos.lerp(desiredPos, smooth);
+      this.followLookAt.lerp(desiredLook, smooth);
+    }
+
+    this.camera.position.copy(this.followPos);
+    this.camera.lookAt(this.followLookAt);
+    this.yaw = Math.PI - anchor.headingRad;
+    this.pitch = 0.55;
+    this.distance = 26;
   }
 
   private applyCameraTransform(): void {
