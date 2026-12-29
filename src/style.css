@@ -1,0 +1,290 @@
+:root {
+  --hud-bg: rgba(18, 22, 29, 0.82);
+  --hud-border: rgba(255, 255, 255, 0.12);
+  --hud-text: #f3f5f8;
+  --hud-muted: #a6b0c0;
+  --accent: #f59e0b;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #d8d4c3;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  user-select: none;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+#labels-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 5;
+}
+
+.map-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform, opacity;
+  transition: opacity 0.15s ease;
+  white-space: nowrap;
+}
+
+/* Spanish Highway Shields */
+.highway-shield {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+}
+
+.shield-national {
+  background: #c83e31;
+  color: #ffffff;
+}
+
+.shield-national-alt {
+  background: #d97706;
+  color: #ffffff;
+}
+
+.shield-regional {
+  background: #f59e0b;
+  color: #18181b;
+  border-color: #18181b;
+}
+
+.shield-provincial {
+  background: #ffffff;
+  color: #1e293b;
+  border-color: #334155;
+}
+
+.shield-default {
+  background: #334155;
+  color: #ffffff;
+}
+
+.street-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #1e242d;
+  background: rgba(255, 255, 255, 0.84);
+  padding: 1px 6px;
+  border-radius: 4px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+}
+
+.street-label-main {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #0f172a;
+  background: rgba(255, 252, 240, 0.92);
+  border: 1px solid rgba(15, 23, 42, 0.15);
+}
+
+/* HUD */
+.hud-top-left {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.brand-badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  backdrop-filter: blur(10px);
+  color: var(--hud-text);
+  padding: 10px 14px;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+
+.brand-badge .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.7);
+}
+
+.brand-badge h1 {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.brand-badge .subtitle {
+  font-size: 11.5px;
+  color: var(--hud-muted);
+}
+
+.stats-pill {
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  backdrop-filter: blur(10px);
+  color: var(--hud-muted);
+  font-size: 11.5px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  width: fit-content;
+}
+
+.hud-top-right {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.compass-box {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  backdrop-filter: blur(10px);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+
+.compass-needle {
+  font-size: 12px;
+  font-weight: 800;
+  color: #f87171;
+  display: inline-block;
+  transition: transform 0.08s linear;
+}
+
+.zoom-readout {
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  backdrop-filter: blur(10px);
+  color: var(--hud-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  padding: 8px 12px;
+  border-radius: 10px;
+}
+
+.hud-bottom-left {
+  position: fixed;
+  bottom: 14px;
+  left: 14px;
+  z-index: 10;
+}
+
+.controls-hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  backdrop-filter: blur(10px);
+  color: var(--hud-muted);
+  font-size: 11.5px;
+  padding: 8px 12px;
+  border-radius: 10px;
+}
+
+.controls-hint kbd {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--hud-text);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 11px;
+  margin-right: 4px;
+}
+
+.hud-bottom-right {
+  position: fixed;
+  bottom: 14px;
+  right: 14px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.legend {
+  display: flex;
+  gap: 10px;
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  backdrop-filter: blur(10px);
+  color: var(--hud-text);
+  font-size: 11.5px;
+  padding: 7px 12px;
+  border-radius: 10px;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}
+
+.swatch-primary {
+  background: #d96b52;
+}
+
+.swatch-secondary {
+  background: #e3a857;
+}
+
+.swatch-tertiary {
+  background: #8ea0b5;
+}
+
+.swatch-street {
+  background: #676f7a;
+}
+
+.attribution {
+  font-size: 10.5px;
+  color: #3f4650;
+  background: rgba(255, 255, 255, 0.65);
+  padding: 2px 7px;
+  border-radius: 5px;
+}

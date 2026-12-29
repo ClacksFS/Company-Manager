@@ -1,0 +1,259 @@
+import * as THREE from 'three';
+
+export interface CameraBounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export class CameraController {
+  public readonly camera: THREE.PerspectiveCamera;
+  private readonly domElement: HTMLElement;
+
+  // Target point on ground plane (y = 0)
+  private target = new THREE.Vector3(0, 0, 0);
+  private desiredTarget = new THREE.Vector3(0, 0, 0);
+
+  // Spherical coordinates relative to target
+  // distance = zoom distance in meters
+  // pitch = angle from horizontal ground plane in radians (PI/2 = straight down, 0.35 = low tilt)
+  // yaw = azimuth rotation around Y axis (0 = North up / -Z up)
+  private distance = 1550;
+  private desiredDistance = 1550;
+
+  private pitch = 1.28; // ~73 degrees (clean top-down overview)
+  private desiredPitch = 1.28;
+
+  private yaw = 0;
+  private desiredYaw = 0;
+
+  private readonly minDistance = 85;
+  private readonly maxDistance = 3600;
+  private readonly minPitch = 0.36; // ~20.6 degrees (close tilted inspection)
+  private readonly maxPitch = 1.54; // ~88.2 degrees (almost vertical top-down)
+
+  private bounds: CameraBounds = {
+    minX: -4500,
+    maxX: 4500,
+    minZ: -4500,
+    maxZ: 4500,
+  };
+
+  private activeMode: 'none' | 'pan' | 'tilt' = 'none';
+  private lastPointerX = 0;
+  private lastPointerY = 0;
+
+  private readonly keysPressed = new Set<string>();
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private readonly tempVec = new THREE.Vector3();
+
+  constructor(camera: THREE.PerspectiveCamera, domElement: HTMLElement) {
+    this.camera = camera;
+    this.domElement = domElement;
+    this.bindEvents();
+    this.applyCameraTransform();
+  }
+
+  public setBounds(bounds: CameraBounds): void {
+    this.bounds = bounds;
+  }
+
+  public resetView(): void {
+    this.desiredTarget.set(0, 0, 0);
+    this.desiredDistance = 1550;
+    this.desiredPitch = 1.28;
+    this.desiredYaw = 0;
+  }
+
+  public resetNorth(): void {
+    this.desiredYaw = 0;
+  }
+
+  public getYawRadians(): number {
+    return this.yaw;
+  }
+
+  public getPitchDegrees(): number {
+    return Math.round((this.pitch * 180) / Math.PI);
+  }
+
+  public getAltitudeMeters(): number {
+    return Math.round(this.camera.position.y);
+  }
+
+  public getDistanceMeters(): number {
+    return this.distance;
+  }
+
+  private bindEvents(): void {
+    this.domElement.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('pointermove', this.onPointerMove);
+    window.addEventListener('pointerup', this.onPointerUp);
+    this.domElement.addEventListener('wheel', this.onWheel, { passive: false });
+    this.domElement.addEventListener('contextmenu', this.onContextMenu);
+    // Prevent default middle-click autoscroll icon in browsers
+    this.domElement.addEventListener('mousedown', (e) => {
+      if (e.button === 1) e.preventDefault();
+    });
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+  }
+
+  private onContextMenu = (e: MouseEvent): void => {
+    e.preventDefault();
+  };
+
+  private onPointerDown = (e: PointerEvent): void => {
+    this.lastPointerX = e.clientX;
+    this.lastPointerY = e.clientY;
+
+    if (e.button === 1 || e.button === 2) {
+      // Middle mouse (scroll button) or right mouse: tilt & orbit
+      e.preventDefault();
+      this.activeMode = 'tilt';
+      this.domElement.style.cursor = 'grabbing';
+    } else if (e.button === 0) {
+      this.activeMode = 'pan';
+      this.domElement.style.cursor = 'grabbing';
+    }
+  };
+
+  private onPointerMove = (e: PointerEvent): void => {
+    if (this.activeMode === 'none') return;
+
+    const dx = e.clientX - this.lastPointerX;
+    const dy = e.clientY - this.lastPointerY;
+    this.lastPointerX = e.clientX;
+    this.lastPointerY = e.clientY;
+
+    if (this.activeMode === 'pan') {
+      // Scale pan speed proportionally to current camera distance so dragging feels 1:1 on screen
+      const panFactor = (this.distance / Math.max(window.innerHeight, 1)) * 1.15;
+      const cosY = Math.cos(this.yaw);
+      const sinY = Math.sin(this.yaw);
+
+      // Screen right vector in world XZ = (cosY, -sinY)
+      // Screen down vector in world XZ = (sinY, cosY)
+      this.desiredTarget.x -= (dx * cosY + dy * sinY) * panFactor;
+      this.desiredTarget.z -= (-dx * sinY + dy * cosY) * panFactor;
+      this.clampTarget();
+    } else if (this.activeMode === 'tilt') {
+      // Dragging vertically with the scroll button tilts the camera; horizontally orbits around target
+      this.desiredYaw -= dx * 0.0055;
+      this.desiredPitch = THREE.MathUtils.clamp(
+        this.desiredPitch + dy * 0.0055,
+        this.minPitch,
+        this.maxPitch,
+      );
+    }
+  };
+
+  private onPointerUp = (): void => {
+    this.activeMode = 'none';
+    this.domElement.style.cursor = 'grab';
+  };
+
+  private onWheel = (e: WheelEvent): void => {
+    e.preventDefault();
+
+    // Raycast ground point under cursor before zoom so zoom focuses where the user points
+    const hitBefore = this.screenToGround(e.clientX, e.clientY);
+
+    const zoomScale = Math.exp(e.deltaY * 0.0012);
+    const prevDesired = this.desiredDistance;
+    this.desiredDistance = THREE.MathUtils.clamp(
+      this.desiredDistance * zoomScale,
+      this.minDistance,
+      this.maxDistance,
+    );
+
+    if (hitBefore && prevDesired > 0) {
+      const ratio = 1 - this.desiredDistance / prevDesired;
+      this.desiredTarget.x += (hitBefore.x - this.desiredTarget.x) * ratio * 0.65;
+      this.desiredTarget.z += (hitBefore.z - this.desiredTarget.z) * ratio * 0.65;
+      this.clampTarget();
+    }
+  };
+
+  private onKeyDown = (e: KeyboardEvent): void => {
+    const key = e.key.toLowerCase();
+    if (key === 'r') {
+      this.resetView();
+      return;
+    }
+    this.keysPressed.add(key);
+  };
+
+  private onKeyUp = (e: KeyboardEvent): void => {
+    this.keysPressed.delete(e.key.toLowerCase());
+  };
+
+  private screenToGround(clientX: number, clientY: number): THREE.Vector3 | null {
+    const rect = this.domElement.getBoundingClientRect();
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+    const hit = this.raycaster.ray.intersectPlane(this.groundPlane, this.tempVec);
+    return hit ? hit.clone() : null;
+  }
+
+  private clampTarget(): void {
+    this.desiredTarget.x = THREE.MathUtils.clamp(
+      this.desiredTarget.x,
+      this.bounds.minX,
+      this.bounds.maxX,
+    );
+    this.desiredTarget.z = THREE.MathUtils.clamp(
+      this.desiredTarget.z,
+      this.bounds.minZ,
+      this.bounds.maxZ,
+    );
+  }
+
+  public update(dt: number): void {
+    const clampedDt = Math.min(dt, 0.05);
+
+    // Keyboard pan & orbit
+    const moveSpeed = this.distance * 0.85 * clampedDt;
+    const cosY = Math.cos(this.yaw);
+    const sinY = Math.sin(this.yaw);
+
+    let forward = 0;
+    let right = 0;
+    if (this.keysPressed.has('w') || this.keysPressed.has('arrowup')) forward += 1;
+    if (this.keysPressed.has('s') || this.keysPressed.has('arrowdown')) forward -= 1;
+    if (this.keysPressed.has('d') || this.keysPressed.has('arrowright')) right += 1;
+    if (this.keysPressed.has('a') || this.keysPressed.has('arrowleft')) right -= 1;
+
+    if (forward !== 0 || right !== 0) {
+      this.desiredTarget.x += (right * cosY - forward * sinY) * moveSpeed;
+      this.desiredTarget.z += (-right * sinY - forward * cosY) * moveSpeed;
+      this.clampTarget();
+    }
+
+    if (this.keysPressed.has('q')) this.desiredYaw += 1.4 * clampedDt;
+    if (this.keysPressed.has('e')) this.desiredYaw -= 1.4 * clampedDt;
+
+    // Smooth exponential damping
+    const smooth = 1 - Math.exp(-12 * clampedDt);
+    this.target.lerp(this.desiredTarget, smooth);
+    this.distance = THREE.MathUtils.lerp(this.distance, this.desiredDistance, smooth);
+    this.pitch = THREE.MathUtils.lerp(this.pitch, this.desiredPitch, smooth);
+    this.yaw = THREE.MathUtils.lerp(this.yaw, this.desiredYaw, smooth);
+
+    this.applyCameraTransform();
+  }
+
+  private applyCameraTransform(): void {
+    const horizDist = Math.cos(this.pitch) * this.distance;
+    const height = Math.sin(this.pitch) * this.distance;
+
+    const camX = this.target.x + Math.sin(this.yaw) * horizDist;
+    const camZ = this.target.z + Math.cos(this.yaw) * horizDist;
+
+    this.camera.position.set(camX, height, camZ);
+    this.camera.lookAt(this.target);
+  }
+}

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>La Albuera — Company Manager</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+      <div id="labels-layer"></div>
+
+      <header class="hud-top-left">
+        <div class="brand-badge">
+          <span class="dot"></span>
+          <div>
+            <h1>La Albuera</h1>
+            <p class="subtitle">Malha Viária Real • Badajoz, Espanha</p>
+          </div>
+        </div>
+        <div class="stats-pill" id="map-stats">Carregando malha OSM...</div>
+      </header>
+
+      <aside class="hud-top-right">
+        <div class="compass-box" id="compass" title="Clique para alinhar ao Norte">
+          <span class="compass-needle" id="compass-needle">N</span>
+        </div>
+        <div class="zoom-readout" id="camera-readout">Alt: — m • Incl: —°</div>
+      </aside>
+
+      <footer class="hud-bottom-left">
+        <div class="controls-hint">
+          <span><kbd>Arrastar Esq.</kbd> Mover mapa</span>
+          <span><kbd>Scroll</kbd> Zoom</span>
+          <span><kbd>Botão do Scroll</kbd> Inclinar / Girar</span>
+          <span><kbd>Botão Dir.</kbd> Inclinar / Girar</span>
+          <span><kbd>R</kbd> Resetar câmera</span>
+        </div>
+      </footer>
+
+      <div class="hud-bottom-right">
+        <div class="legend">
+          <span class="legend-item"><i class="swatch swatch-primary"></i>N-432</span>
+          <span class="legend-item"><i class="swatch swatch-secondary"></i>N-432a / N-435</span>
+          <span class="legend-item"><i class="swatch swatch-tertiary"></i>BA-006 / EX-363</span>
+          <span class="legend-item"><i class="swatch swatch-street"></i>Ruas</span>
+        </div>
+        <div class="attribution">© OpenStreetMap contributors</div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

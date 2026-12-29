@@ -1,0 +1,22 @@
+{
+  "worldOrigin": {
+    "lat": 38.7168,
+    "lon": -6.824
+  },
+  "regions": [
+    {
+      "id": "la-albuera",
+      "name": "La Albuera",
+      "file": "/maps/la-albuera.json",
+      "unlocked": true,
+      "boundsMeters": {
+        "minX": -1650.28,
+        "maxX": 1580.79,
+        "minZ": -1113.19,
+        "maxZ": 1179.99,
+        "width": 3231.07,
+        "height": 2293.18
+      }
+    }
+  ]
+}
