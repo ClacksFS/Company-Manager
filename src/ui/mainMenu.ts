@@ -1,6 +1,7 @@
 import type { DomRefs } from '../dom';
 import type { AppState } from '../state';
 import { createInitialGaragesState, INITIAL_COMPANY_CAPITAL_EUR } from '../types/logistics';
+import type { MusicPlayer } from '../utils/musicPlayer';
 import type { WorldSystems } from '../world/mapLoader';
 import {
   deleteSaveSlot,
@@ -17,6 +18,7 @@ export interface MainMenuDeps {
   state: AppState;
   world: WorldSystems;
   tutorial: TutorialManager;
+  musicPlayer: MusicPlayer;
   enterGameWithProfile: (profile: CompanyProfile) => void;
 }
 
@@ -25,7 +27,18 @@ export interface MainMenuController {
 }
 
 export function createMainMenu(deps: MainMenuDeps): MainMenuController {
-  const { dom, state, world, tutorial } = deps;
+  const { dom, state, world, tutorial, musicPlayer } = deps;
+
+  const syncMusicVolumeUi = (): void => {
+    const pct = musicPlayer.getVolumePct();
+    if (dom.settingMusicVolume) dom.settingMusicVolume.value = String(pct);
+    if (dom.settingMusicVolumeValueEl) dom.settingMusicVolumeValueEl.textContent = `${pct}%`;
+    if (dom.btnSettingMusicMute) {
+      dom.btnSettingMusicMute.textContent = pct === 0 ? '🔇' : pct <= 35 ? '🔉' : '🔊';
+      dom.btnSettingMusicMute.title = pct === 0 ? 'Ativar música' : 'Silenciar música';
+    }
+  };
+  syncMusicVolumeUi();
 
   // Build fleet color swatches
   for (const colorOpt of FLEET_COLORS) {
@@ -126,6 +139,7 @@ export function createMainMenu(deps: MainMenuDeps): MainMenuController {
       vehicleHomes: [],
       hiredDrivers: [],
       acceptedContracts: [],
+      skillLevels: {},
       activeVehicleId: null,
       tutorialCompleted: false,
       savedAt: new Date().toISOString(),
@@ -134,6 +148,7 @@ export function createMainMenu(deps: MainMenuDeps): MainMenuController {
 
   dom.btnOpenSettings.addEventListener('click', () => {
     if (world.gridHelper) dom.settingGridToggle.checked = world.gridHelper.visible;
+    syncMusicVolumeUi();
     dom.menuHomeViewEl.classList.add('hidden');
     dom.menuSettingsViewEl.classList.remove('hidden');
   });
@@ -145,6 +160,32 @@ export function createMainMenu(deps: MainMenuDeps): MainMenuController {
 
   dom.settingGridToggle.addEventListener('change', () => {
     if (world.gridHelper) world.gridHelper.visible = dom.settingGridToggle.checked;
+  });
+
+  dom.settingMusicVolume?.addEventListener('input', () => {
+    const nextPct = Number(dom.settingMusicVolume?.value ?? 10);
+    musicPlayer.setVolumePct(nextPct);
+    syncMusicVolumeUi();
+  });
+
+  dom.btnSettingMusicMute?.addEventListener('click', () => {
+    musicPlayer.toggleMute();
+    syncMusicVolumeUi();
+  });
+
+  dom.btnReplayTutorial?.addEventListener('click', () => {
+    const slotProfile = loadSaveSlot(state.activeSaveSlot) ?? state.activeProfile;
+    if (!slotProfile) {
+      dom.menuSettingsViewEl.classList.add('hidden');
+      dom.menuHomeViewEl.classList.remove('hidden');
+      return;
+    }
+    dom.menuSettingsViewEl.classList.add('hidden');
+    dom.menuHomeViewEl.classList.remove('hidden');
+    deps.enterGameWithProfile({
+      ...slotProfile,
+      tutorialCompleted: false,
+    });
   });
 
   return { refreshContinueButton };

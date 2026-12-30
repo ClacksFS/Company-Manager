@@ -4,7 +4,9 @@ import { startGameLoop } from './gameLoop';
 import { createGameSession } from './gameSession';
 import { createSceneContext } from './scene';
 import { createAppState } from './state';
+import { createBaseUpgradeModal } from './ui/baseUpgradeModal';
 import { createCargoModal } from './ui/cargoModal';
+import { createContactsModal } from './ui/contactsModal';
 import { createContractsModal } from './ui/contractsModal';
 import { createDriversModal } from './ui/driversModal';
 import { createFleetMapModal } from './ui/fleetMapModal';
@@ -12,6 +14,8 @@ import { createGarageModals } from './ui/garageModals';
 import { createHud } from './ui/hud';
 import { createMainMenu } from './ui/mainMenu';
 import { createShopModal } from './ui/shopModal';
+import { createSkillTreeModal } from './ui/skillTreeModal';
+import { createMusicPlayer } from './utils/musicPlayer';
 import type { DeliveryLocation, DeliverySnapshot } from './world/DeliverySystem';
 import { loadWorld } from './world/mapLoader';
 import { TutorialManager } from './world/TutorialManager';
@@ -20,6 +24,7 @@ async function bootstrap(): Promise<void> {
   const dom = getDomRefs();
   const state = createAppState();
   const sceneCtx = createSceneContext(dom);
+  const musicPlayer = createMusicPlayer('/audio/bg-music.mp3');
 
   // Late-bound delegates resolved once all UI controllers are instantiated
   let onSnapshotDelegate: (snap: DeliverySnapshot) => void = () => {};
@@ -55,12 +60,20 @@ async function bootstrap(): Promise<void> {
     tutorial,
     persistActiveProfile: (money, deliveries) => session.persistActiveProfile(money, deliveries),
     returnToMainMenu: () => session.returnToMainMenu(),
-    openShopModal: () => shopModal.open(),
+    openShopModal: (tab) => shopModal.open(tab),
     closeShopModal: () => shopModal.close(),
-    openContractsModal: () => contractsModal.open(),
+    openContractsModal: (tab) => contractsModal.open(tab),
     closeContractsModal: () => contractsModal.close(),
     openFleetMapModal: () => fleetMapModal.open(),
     closeFleetMapModal: () => fleetMapModal.close(),
+    openDriversModal: () => driversModal.open('recruit'),
+    openGarageUpgradeModal: () => garageModals.openGarageUpgradeModal(),
+    openBaseUpgradeModal: () => baseUpgradeModal.open(),
+    closeBaseUpgradeModal: () => baseUpgradeModal.close(),
+    openContactsModal: () => contactsModal.open(),
+    closeContactsModal: () => contactsModal.close(),
+    openSkillTreeModal: () => skillTreeModal.open(),
+    closeSkillTreeModal: () => skillTreeModal.close(),
     openCargoLoadingModal: () => cargoModal.open(),
     closeCargoModal: () => cargoModal.close(),
     closeDriversModal: () => driversModal.close(),
@@ -112,6 +125,7 @@ async function bootstrap(): Promise<void> {
     state,
     world,
     tutorial,
+    musicPlayer,
     enterGameWithProfile: session.enterGameWithProfile,
   });
 
@@ -130,12 +144,50 @@ async function bootstrap(): Promise<void> {
     dom,
     state,
     world,
+    tutorial,
     saveCompanyProfile: session.saveCompanyProfile,
     refreshContractsAndLevelHud: hud.refreshContractsAndLevelHud,
+    refreshScheduledTaskUi: hud.refreshScheduledTaskUi,
     syncBaseLoadCardVisibility: hud.syncBaseLoadCardVisibility,
     showLevelUpToast: hud.showLevelUpToast,
     setCameraMode: hud.setCameraMode,
     openCargoLoadingModal: (contractId) => cargoModal.open(contractId),
+  });
+
+  const contactsModal = createContactsModal({
+    dom,
+    state,
+    sceneCtx,
+    world,
+    syncBaseLoadCardVisibility: hud.syncBaseLoadCardVisibility,
+    refreshScheduledTaskUi: hud.refreshScheduledTaskUi,
+    showLevelUpToast: hud.showLevelUpToast,
+    setCameraMode: hud.setCameraMode,
+  });
+
+  const skillTreeModal = createSkillTreeModal({
+    dom,
+    state,
+    world,
+    saveCompanyProfile: session.saveCompanyProfile,
+    refreshContractsAndLevelHud: hud.refreshContractsAndLevelHud,
+    refreshSkillPointsHud: hud.refreshSkillPointsHud,
+    syncBaseLoadCardVisibility: hud.syncBaseLoadCardVisibility,
+    showLevelUpToast: hud.showLevelUpToast,
+  });
+
+  const baseUpgradeModal = createBaseUpgradeModal({
+    dom,
+    state,
+    sceneCtx,
+    world,
+    saveCompanyProfile: session.saveCompanyProfile,
+    refreshBaseLevelUi: hud.refreshBaseLevelUi,
+    refreshContractsAndLevelHud: hud.refreshContractsAndLevelHud,
+    refreshContinueButton: mainMenu.refreshContinueButton,
+    syncBaseLoadCardVisibility: hud.syncBaseLoadCardVisibility,
+    openGarageManagerModal: (garageId) => garageModals.openGarageUpgradeModal(garageId),
+    setCameraMode: hud.setCameraMode,
   });
 
   const fleetMapModal = createFleetMapModal({
@@ -145,13 +197,14 @@ async function bootstrap(): Promise<void> {
     world,
     syncBaseLoadCardVisibility: hud.syncBaseLoadCardVisibility,
     setCameraMode: hud.setCameraMode,
-    openShopBaseTab: () => shopModal.open('base'),
+    openShopBaseTab: () => baseUpgradeModal.open(),
     openGarageUpgradeModal: (garageId) => garageModals.openGarageUpgradeModal(garageId),
   });
 
   const garageModals = createGarageModals({
     dom,
     state,
+    sceneCtx,
     world,
     tutorial,
     saveCompanyProfile: session.saveCompanyProfile,
@@ -159,8 +212,11 @@ async function bootstrap(): Promise<void> {
     refreshContinueButton: mainMenu.refreshContinueButton,
     syncBaseLoadCardVisibility: hud.syncBaseLoadCardVisibility,
     renderShopModal: () => shopModal.render(),
+    openShopModal: (tab) => (tab === 'base' ? baseUpgradeModal.open() : shopModal.open(tab)),
+    openDriversModal: () => driversModal.open('recruit'),
     openFleetMapModal: fleetMapModal.open,
     closeFleetMapModal: fleetMapModal.close,
+    setCameraMode: hud.setCameraMode,
   });
 
   const shopModal = createShopModal({
@@ -244,6 +300,7 @@ async function bootstrap(): Promise<void> {
     refreshContractsAndLevelHud: hud.refreshContractsAndLevelHud,
     renderContractsModal: contractsModal.render,
     renderDriversModal: driversModal.render,
+    updateFleetMapLiveMarkers: fleetMapModal.updateLiveMarkers,
     launchContractTrip: cargoModal.launchContractTrip,
   });
   clearDriverPinsFn = loop.clearDriverPins;

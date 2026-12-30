@@ -136,10 +136,7 @@ export function createCargoModal(deps: CargoModalDeps): CargoModalController {
           if (!compatible) return;
           state.selectedContractId = c.id;
           render();
-          if (
-            tutorial.isActive() &&
-            (tutorial.getStep() === 'select_cargo' || tutorial.getStep() === 'explain_market')
-          ) {
+          if (tutorial.isActive() && tutorial.getStep() === 'select_cargo') {
             tutorial.setStep('start_route');
           }
         });
@@ -170,7 +167,7 @@ export function createCargoModal(deps: CargoModalDeps): CargoModalController {
     dom.cargoModalEl.classList.remove('hidden');
     deps.syncBaseLoadCardVisibility();
     if (tutorial.isActive() && tutorial.getStep() === 'open_load_modal') {
-      tutorial.setStep('explain_market');
+      tutorial.setStep('select_cargo');
     }
   };
 

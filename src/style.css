@@ -4,3 +4,6 @@
 @import './styles/modals-delivery-base.css';
 @import './styles/tutorial-contracts-fleet.css';
 @import './styles/modals-drivers-saves.css';
+@import './styles/hud-dock.css';
+@import './styles/garage-manager.css';
+@import './styles/skill-tree.css';

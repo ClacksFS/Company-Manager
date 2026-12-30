@@ -4,7 +4,7 @@ import type { DriverCandidate } from './world/DriverSystem';
 import { FLEET_COLORS, type CompanyProfile, type SaveSlotId } from './world/SaveManager';
 
 export type ShopTab = VehicleCategory | 'owned' | 'base';
-export type ContractsTab = 'offers' | 'warehouse' | 'stocks';
+export type ContractsTab = 'offers' | 'warehouse';
 export type DriversView = 'recruit' | 'pick_garage' | 'pick_vehicle' | 'team';
 
 export const SPEED_OPTIONS = [1, 2, 5, 10, 25, 50] as const;
@@ -51,6 +51,6 @@ export function createAppState(): AppState {
     simSpeed: 1,
     devAutoPlay: false,
     devAutoCooldown: 0,
-    showFpsCounter: false,
+    showFpsCounter: true,
   };
 }

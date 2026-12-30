@@ -2,8 +2,14 @@ export type TutorialStepId =
   | 'create_company'
   | 'buy_vehicle'
   | 'equip_vehicle'
+  | 'tour_hud_top'
+  | 'tour_contracts_tab'
+  | 'tour_company_tab'
+  | 'tour_skill_tree'
+  | 'tour_dealer_tab'
+  | 'open_contracts_first'
+  | 'accept_first_contract'
   | 'open_load_modal'
-  | 'explain_market'
   | 'select_cargo'
   | 'start_route'
   | 'deliver_first'
@@ -21,68 +27,118 @@ interface TutorialStepConfig {
 
 const TUTORIAL_STEPS: Record<TutorialStepId, TutorialStepConfig> = {
   create_company: {
-    badge: 'TUTORIAL • 1/8',
+    badge: 'MENTOR • 1/12',
     title: 'Crie sua Transportadora',
     message:
-      'É hora de criar a sua empresa! Escolha um nome, defina a cor da sua frota e clique em "Começar em La Albuera".',
+      'Bem-vindo a La Albuera! Escolha o nome da sua empresa, a cor da sua frota e clique em "Começar em La Albuera".',
     targetSelector: '#btn-start-company',
   },
   buy_vehicle: {
-    badge: 'TUTORIAL • 2/8',
+    badge: 'MENTOR • 2/12',
     title: 'Compre sua Primeira Van',
     message:
-      'Você começou com € 1.500 de capital. Clique em "Comprar" na primeira van (Stribo 210) para iniciar sua frota.',
+      'Você começa com € 1.500 de capital. Clique em "Comprar" na primeira van (Stribo 210) para iniciar sua frota.',
     targetSelector: 'button[data-vehicle-id="starter-furgao-seco"]',
   },
   equip_vehicle: {
-    badge: 'TUTORIAL • 3/8',
+    badge: 'MENTOR • 3/12',
     title: 'Equipe seu Veículo',
     message:
-      'Excelente compra! Agora clique em "Equipar veículo" para estacionar sua van na Vaga #01 da Sede.',
+      'Boa compra! Agora clique em "Equipar veículo" para estacionar sua van na Vaga #01 da Sede e entrar no mapa.',
     targetSelector: 'button[data-vehicle-id="starter-furgao-seco"]',
   },
-  open_load_modal: {
-    badge: 'TUTORIAL • 4/8',
-    title: 'Hora de Carregar a Van',
+  tour_hud_top: {
+    badge: 'MENTOR • 4/12',
+    title: 'Painel Superior & Minhas Tarefas',
     message:
-      'Sua van já está pronta no pátio da Sede! Clique no botão "Carregar Van" aqui embaixo para abrir o painel de cargas.',
+      'No topo ficam seu saldo em €, entregas concluídas, Nível infinito e barra de XP (cada nível dá +1 ponto de habilidade e libera novos clientes). À direita, o painel "Minhas Tarefas" mostra o que você está fazendo e visitas agendadas.',
+    targetSelector: '#hud-level-box',
+    nextButtonLabel: 'Próximo: Contratos →',
+    nextStepOnButton: 'tour_contracts_tab',
+  },
+  tour_contracts_tab: {
+    badge: 'MENTOR • 5/12',
+    title: 'Aba Contratos (Tecla T)',
+    message:
+      'Tudo começa nos Contratos! Aqui você vê as Ofertas das empresas com flutuação de preço (▲ alta / ▼ baixa) e prazo. Ao aceitar, o pedido vai para o Armazém da Sede pronto para você ou seus funcionários carregarem.',
+    targetSelector: '#btn-open-contracts',
+    nextButtonLabel: 'Próximo: Empresa →',
+    nextStepOnButton: 'tour_company_tab',
+  },
+  tour_company_tab: {
+    badge: 'MENTOR • 6/12',
+    title: 'Aba Empresa: Frota, Mapa e Motoristas',
+    message:
+      'Passe o mouse em "Empresa" para abrir seu painel de gestão: contrate Motoristas autônomos, compre e evolua Garagens, acompanhe todos no Mapa da Frota (M), evolua a Sede, troque veículos em Minha Frota e agende visitas em Contatos (como o Supermercado do Legit).',
+    targetSelector: '#btn-dock-company',
+    nextButtonLabel: 'Próximo: Habilidades →',
+    nextStepOnButton: 'tour_skill_tree',
+  },
+  tour_skill_tree: {
+    badge: 'MENTOR • 7/12',
+    title: 'Árvore de Habilidades (Tecla H)',
+    message:
+      'Dentro de "Empresa → Habilidades" (ou tecla H) você investe 1 ponto por nível: ganhe +0,5% de dinheiro e XP (seu e dos funcionários) e desbloqueie aos poucos todos os 27 tipos de carga — de Casas até Cadeia Fria, Fazendas e Containers!',
+    targetSelector: '#btn-dock-company',
+    nextButtonLabel: 'Próximo: Loja & Menu →',
+    nextStepOnButton: 'tour_dealer_tab',
+  },
+  tour_dealer_tab: {
+    badge: 'MENTOR • 8/12',
+    title: 'Concessionária (L) & Menu',
+    message:
+      'Na Concessionária você compra mais vans, caminhões médios e carretas (pode ter várias unidades do mesmo modelo!). Em "Menu" você gerencia os 3 slots de Save Game e ajusta configurações como o volume da música.',
+    targetSelector: '#btn-dock-dealer',
+    nextButtonLabel: 'Vamos trabalhar! →',
+    nextStepOnButton: 'open_contracts_first',
+  },
+  open_contracts_first: {
+    badge: 'MENTOR • 9/12',
+    title: 'Abra a Central de Contratos',
+    message:
+      'Agora é hora da prática! Clique na aba "Contratos" aqui embaixo (ou aperte T) para ver os pedidos disponíveis na cidade.',
+    targetSelector: '#btn-open-contracts',
+  },
+  accept_first_contract: {
+    badge: 'MENTOR • 10/12',
+    title: 'Aceite seu Primeiro Contrato',
+    message:
+      'Escolha uma das ofertas abaixo — fique de olho nas setas ▲/▼ de preço e no prazo — e clique em "Aceitar" para enviar a carga ao Armazém da Sede.',
+    targetSelector: '#contracts-list .contract-btn',
+  },
+  open_load_modal: {
+    badge: 'MENTOR • 11/12',
+    title: 'Carregue sua Van na Sede',
+    message:
+      'Contrato no Armazém! Agora clique em "Carregar Van" aqui no centro da tela para escolher o contrato aceito e encher o baú.',
     targetSelector: '#btn-open-cargo-load',
   },
-  explain_market: {
-    badge: 'TUTORIAL • 5/8',
-    title: 'Flutuação de Preços & Rotação',
-    message:
-      'As setas ao lado de cada carga mostram o mercado: ▲ (+%) indica preço em alta, Estável é o valor normal e ▼ (-%) indica baixa. A carga escolhida nesta viagem sai de rotação na próxima rodada, trazendo novas opções!',
-    targetSelector: '#cargo-products-grid .price-trend',
-    nextButtonLabel: 'Entendi, escolher carga!',
-    nextStepOnButton: 'select_cargo',
-  },
   select_cargo: {
-    badge: 'TUTORIAL • 6/8',
-    title: 'Escolha uma Carga',
+    badge: 'MENTOR • 11/12',
+    title: 'Selecione o Contrato no Baú',
     message:
-      'Agora clique em 1 das 4 categorias de carga. Toda a van será carregada de uma só vez com esse tipo de carga (sem misturar).',
+      'Clique no contrato aceito para carregar sua van. Contratos maiores podem ser entregues em mais de uma viagem!',
     targetSelector: '#cargo-products-grid .cargo-product-btn',
   },
   start_route: {
-    badge: 'TUTORIAL • 7/8',
+    badge: 'MENTOR • 11/12',
     title: 'Partiu Entregas!',
     message:
-      'Baú cheio e pronto! Agora clique em "Iniciar Rota" — a câmera vai acompanhar sua van automaticamente pelas ruas de La Albuera.',
+      'Baú carregado! Clique em "Iniciar Viagem" — a câmera vai acompanhar sua van automaticamente pelas ruas de La Albuera.',
     targetSelector: '#btn-start-route',
   },
   deliver_first: {
-    badge: 'TUTORIAL • 8/8',
+    badge: 'MENTOR • 12/12',
     title: 'Conclua sua Primeira Entrega',
     message:
-      'Chegamos ao primeiro destino! Clique em "Bater na porta" (ou "Assinar documento") para entregar a carga e receber seu pagamento.',
+      'Chegamos ao destino! Clique em "Bater na porta" (ou "Assinar documento") para entregar a carga e receber seu dinheiro e XP.',
     targetSelector: '#delivery-action-btn',
   },
   completed: {
     badge: 'TUTORIAL CONCLUÍDO',
-    title: 'Parabéns, Chefe!',
+    title: 'Tudo Pronto, Chefe!',
     message:
-      'Primeira entrega concluída com sucesso! Continue girando cargas, acompanhe a flutuação de preços e evolua sua Sede para desbloquear caminhões médios e carretas.',
+      'Primeira entrega concluída! Dica: aperte H para gastar seu ponto inicial na Árvore de Habilidades, acompanhe os contratos e expanda sua frota por toda La Albuera.',
     targetSelector: null,
     showFinishButton: true,
   },
@@ -152,9 +208,9 @@ export class TutorialManager {
     this.finishBtn.textContent = cfg.nextButtonLabel ?? 'Entendi, vamos lá!';
     this.finishBtn.classList.toggle('hidden', !hasActionBtn);
     this.skipBtn.classList.toggle('hidden', Boolean(cfg.showFinishButton));
-    // Anchor on the left during cargo modal steps so the right-side "Iniciar Rota" button is never overlapped
+    // Anchor on the left during modal steps so right-side action buttons are never overlapped
     const dockLeft =
-      step === 'explain_market' || step === 'select_cargo' || step === 'start_route';
+      step === 'accept_first_contract' || step === 'select_cargo' || step === 'start_route';
     this.widgetEl.classList.toggle('dock-left', dockLeft);
     this.widgetEl.classList.remove('hidden');
     this.displayVisible = true;

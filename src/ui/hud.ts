@@ -1,7 +1,8 @@
 import type { DomRefs } from '../dom';
 import type { SceneContext } from '../scene';
-import { SPEED_OPTIONS, type AppState } from '../state';
+import { SPEED_OPTIONS, type AppState, type ContractsTab, type ShopTab } from '../state';
 import { VEHICLE_IMPLEMENTS } from '../types/logistics';
+import { getAvailableSkillPoints } from '../types/skills';
 import type { CameraMode } from '../world/CameraController';
 import type { DeliverySnapshot } from '../world/DeliverySystem';
 import type { WorldSystems } from '../world/mapLoader';
@@ -15,12 +16,20 @@ export interface HudDeps {
   tutorial: TutorialManager;
   persistActiveProfile: (money: number, completedDeliveries: number) => void;
   returnToMainMenu: () => void;
-  openShopModal: () => void;
+  openShopModal: (tab?: ShopTab) => void;
   closeShopModal: () => void;
-  openContractsModal: () => void;
+  openContractsModal: (tab?: ContractsTab) => void;
   closeContractsModal: () => void;
   openFleetMapModal: () => void;
   closeFleetMapModal: () => void;
+  openDriversModal: () => void;
+  openGarageUpgradeModal: () => void;
+  openBaseUpgradeModal: () => void;
+  closeBaseUpgradeModal: () => void;
+  openContactsModal: () => void;
+  closeContactsModal: () => void;
+  openSkillTreeModal: () => void;
+  closeSkillTreeModal: () => void;
   openCargoLoadingModal: () => void;
   closeCargoModal: () => void;
   closeDriversModal: () => void;
@@ -36,6 +45,8 @@ export interface HudController {
   refreshVehicleSubtitle: () => void;
   refreshBaseLevelUi: () => void;
   refreshContractsAndLevelHud: () => void;
+  refreshSkillPointsHud: () => void;
+  refreshScheduledTaskUi: () => void;
   showLevelUpToast: (title: string, desc: string) => void;
   updateDeliveryUi: (snap: DeliverySnapshot) => void;
   clearTimers: () => void;
@@ -45,6 +56,8 @@ export function createHud(deps: HudDeps): HudController {
   const { dom, state, sceneCtx, world, tutorial } = deps;
 
   let levelUpToastTimer: number | null = null;
+  const hudLevelBoxEl = document.getElementById('hud-level-box');
+  let lastContractsHudKey = '';
 
   const clearTimers = (): void => {
     if (levelUpToastTimer !== null) {
@@ -58,6 +71,8 @@ export function createHud(deps: HudDeps): HudController {
     world.deliverySystem?.setInteriorMode(mode === 'interior');
     dom.cabinOverlayEl.classList.toggle('hidden', mode !== 'interior');
     dom.controlsFooterEl?.classList.toggle('hidden', mode === 'interior');
+    dom.hudBottomDockEl?.classList.toggle('hidden', mode === 'interior');
+    dom.hudTaskPanelEl?.classList.toggle('hidden', mode === 'interior');
     for (const btn of dom.camButtons) {
       btn.classList.toggle('active', btn.dataset.cam === mode);
     }
@@ -77,6 +92,9 @@ export function createHud(deps: HudDeps): HudController {
       !dom.contractsModalEl.classList.contains('hidden') ||
       Boolean(dom.fleetMapModalEl && !dom.fleetMapModalEl.classList.contains('hidden')) ||
       Boolean(dom.garageUpgradeModalEl && !dom.garageUpgradeModalEl.classList.contains('hidden')) ||
+      Boolean(dom.baseUpgradeModalEl && !dom.baseUpgradeModalEl.classList.contains('hidden')) ||
+      Boolean(dom.contactsModalEl && !dom.contactsModalEl.classList.contains('hidden')) ||
+      Boolean(dom.skillTreeModalEl && !dom.skillTreeModalEl.classList.contains('hidden')) ||
       Boolean(dom.driversModalEl && !dom.driversModalEl.classList.contains('hidden'));
     const shouldShow =
       !state.inMainMenu && !state.mustEquipFirstVehicle && state.isWaitingLoadAtBase && !modalOpen;
@@ -107,8 +125,20 @@ export function createHud(deps: HudDeps): HudController {
 
   const refreshBaseLevelUi = (): void => {
     const lvl = state.activeProfile?.baseLevel ?? 1;
-    dom.btnOpenBaseUpgrade.textContent = `🏢 Nv. ${lvl}`;
+    if (dom.dockBaseLevelSubEl) {
+      dom.dockBaseLevelSubEl.textContent = `Nível ${lvl} de 9`;
+    }
     dom.tabShopBaseEl.textContent = `🏢 Sede (Nv. ${lvl}/9)`;
+  };
+
+  const refreshSkillPointsHud = (): void => {
+    if (!dom.dockSkillsSubEl) return;
+    const lvl = world.contractSystem?.getCompanyLevel() ?? state.activeProfile?.companyLevel ?? 1;
+    const avail = getAvailableSkillPoints(lvl, state.activeProfile?.skillLevels ?? {});
+    dom.dockSkillsSubEl.textContent =
+      avail > 0
+        ? `${avail} ${avail === 1 ? 'ponto disponível' : 'pontos disponíveis'}`
+        : 'Evoluir talentos e cargas';
   };
 
   const refreshContractsAndLevelHud = (): void => {
@@ -116,23 +146,56 @@ export function createHud(deps: HudDeps): HudController {
     const lvl = world.contractSystem.getCompanyLevel();
     const xp = world.contractSystem.getXp();
     const xpNeed = world.contractSystem.getXpToNextLevel();
+    const offersCount = world.contractSystem.getOffers().length;
+    const wh = world.contractSystem.getWarehouseStats();
+    const key = `${lvl}|${xp}|${xpNeed}|${offersCount}|${wh.used}|${wh.capacity}`;
+    if (key === lastContractsHudKey) return;
+    lastContractsHudKey = key;
+    refreshSkillPointsHud();
+
     const pct = Math.min(100, Math.round((xp / Math.max(1, xpNeed)) * 100));
     const unlocked = world.contractSystem.getUnlockedCount();
     dom.hudLevelLabelEl.textContent = `⭐ Nv. ${lvl}`;
     dom.hudXpTextEl.textContent = `${xp}/${xpNeed} XP`;
     dom.hudXpFillEl.style.width = `${pct}%`;
-    const levelBox = document.getElementById('hud-level-box');
-    if (levelBox) {
-      levelBox.title = `Nível ${lvl} (${xp}/${xpNeed} XP) • ${unlocked.unlocked}/${unlocked.total} clientes em La Albuera conhecem sua empresa`;
+    if (hudLevelBoxEl) {
+      hudLevelBoxEl.title = `Nível ${lvl} (${xp}/${xpNeed} XP) • ${unlocked.unlocked}/${unlocked.total} clientes em La Albuera conhecem sua empresa`;
     }
 
-    const offersCount = world.contractSystem.getOffers().length;
-    const wh = world.contractSystem.getWarehouseStats();
-    dom.btnOpenContracts.textContent = `📋 Contratos (${offersCount}${wh.used > 0 ? ` • ${wh.used}` : ''})`;
+    if (dom.dockContractsBadgeEl) {
+      const total = offersCount + wh.used;
+      dom.dockContractsBadgeEl.textContent = total > 0 ? String(total) : '';
+      dom.dockContractsBadgeEl.dataset.count = String(total);
+    }
     dom.tabContractsOffersEl.textContent = `📥 Ofertas (${offersCount})`;
     dom.tabContractsWarehouseEl.textContent = `📦 Armazém da Sede (${wh.used}/${wh.capacity})`;
     dom.contractsWarehousePillEl.textContent = `📦 Armazém: ${wh.used}/${wh.capacity}`;
   };
+
+  const refreshScheduledTaskUi = (): void => {
+    if (!dom.hudTaskNextBoxEl || !world.deliverySystem) return;
+    const schedId = world.deliverySystem.getScheduledVisitLocationId();
+    if (!schedId) {
+      dom.hudTaskNextBoxEl.classList.add('hidden');
+      return;
+    }
+    const locName = world.deliverySystem.getLocationNameById(schedId);
+    if (dom.hudTaskNextTitleEl) {
+      dom.hudTaskNextTitleEl.textContent = `Ir ao ${locName}`;
+    }
+    if (dom.hudTaskNextSubEl) {
+      dom.hudTaskNextSubEl.textContent = 'Inicia automaticamente ao concluir a atual';
+    }
+    dom.hudTaskNextBoxEl.classList.remove('hidden');
+  };
+
+  dom.btnCancelScheduledTask?.addEventListener('click', () => {
+    const schedId = world.deliverySystem?.getScheduledVisitLocationId();
+    if (schedId) {
+      world.deliverySystem?.scheduleOrStartVisit(schedId);
+      refreshScheduledTaskUi();
+    }
+  });
 
   const updateDeliveryUi = (snap: DeliverySnapshot): void => {
     dom.walletMoneyEl.textContent = `€ ${snap.money}`;
@@ -140,6 +203,41 @@ export function createHud(deps: HudDeps): HudController {
       snap.completedDeliveries === 1 ? '1 entrega' : `${snap.completedDeliveries} entregas`;
 
     deps.persistActiveProfile(snap.money, snap.completedDeliveries);
+
+    // Update right-side Player Personal Task Queue panel
+    if (dom.hudTaskCurrentTitleEl && dom.hudTaskCurrentSubEl) {
+      const isVisit = world.deliverySystem?.isVisitInProgress() ?? false;
+      if (snap.state === 'waiting_load_at_base') {
+        dom.hudTaskCurrentTitleEl.textContent = state.mustEquipFirstVehicle
+          ? 'Comprar 1º veículo'
+          : '🏢 Na Sede';
+        dom.hudTaskCurrentSubEl.textContent = state.mustEquipFirstVehicle
+          ? 'Abra a Concessionária para começar'
+          : 'Aguardando carregamento';
+      } else if (snap.state === 'driving') {
+        if (snap.currentTarget.kind === 'base') {
+          dom.hudTaskCurrentTitleEl.textContent = '🏢 Retornando à Sede';
+          dom.hudTaskCurrentSubEl.textContent = `${snap.remainingMeters} m restantes`;
+        } else if (isVisit) {
+          dom.hudTaskCurrentTitleEl.textContent = `🛒 Indo ao ${snap.currentTarget.name}`;
+          dom.hudTaskCurrentSubEl.textContent = `${snap.remainingMeters} m restantes`;
+        } else {
+          dom.hudTaskCurrentTitleEl.textContent = '🚚 Realizando entrega';
+          dom.hudTaskCurrentSubEl.textContent = `${snap.currentTarget.name} (${snap.stopIndex + 1}/${snap.totalStops}) • ${snap.remainingMeters} m`;
+        }
+      } else if (snap.state === 'arrived_delivery') {
+        dom.hudTaskCurrentTitleEl.textContent = isVisit
+          ? `🛒 Visitando ${snap.currentTarget.name}`
+          : '📍 Chegou ao destino';
+        dom.hudTaskCurrentSubEl.textContent = isVisit
+          ? 'Conversando com o contato'
+          : `Entregue em ${snap.currentTarget.name}`;
+      } else if (snap.state === 'delivering') {
+        dom.hudTaskCurrentTitleEl.textContent = '📦 Entregando carga';
+        dom.hudTaskCurrentSubEl.textContent = snap.currentTarget.name;
+      }
+    }
+    refreshScheduledTaskUi();
 
     if (
       snap.completedDeliveries >= 1 &&
@@ -272,20 +370,40 @@ export function createHud(deps: HudDeps): HudController {
     }
   };
 
-  // Wire HUD & DEV buttons
+  // Auto-dismiss bottom dock hover popovers immediately upon clicking any sub-option
+  if (dom.hudBottomDockEl) {
+    for (const item of dom.hudBottomDockEl.querySelectorAll<HTMLElement>('.dock-item.has-popover')) {
+      item.addEventListener('mouseleave', () => {
+        item.classList.remove('popover-closed');
+      });
+      for (const btn of item.querySelectorAll<HTMLButtonElement>('.dock-sub-btn, .dock-tab-btn')) {
+        btn.addEventListener('click', () => {
+          btn.blur();
+          item.classList.add('popover-closed');
+        });
+      }
+    }
+  }
+
+  // Wire HUD, Bottom ETS2 Dock & DEV buttons
   dom.btnOpenMenu.addEventListener('click', deps.returnToMainMenu);
-  dom.btnOpenShop.addEventListener('click', deps.openShopModal);
-  dom.btnOpenContracts.addEventListener('click', deps.openContractsModal);
+  dom.btnOpenShop.addEventListener('click', () => deps.openShopModal('furgao'));
+  dom.btnDockDealer?.addEventListener('click', () => deps.openShopModal('furgao'));
+  dom.btnDockShopOwned?.addEventListener('click', () => deps.openShopModal('owned'));
+
+  dom.btnOpenContracts.addEventListener('click', () => deps.openContractsModal('offers'));
+  dom.btnDockContractsOffers?.addEventListener('click', () => deps.openContractsModal('offers'));
+  dom.btnDockContractsWarehouse?.addEventListener('click', () => deps.openContractsModal('warehouse'));
+
+  dom.btnDockCompany?.addEventListener('click', deps.openFleetMapModal);
   dom.btnOpenFleetMap?.addEventListener('click', deps.openFleetMapModal);
+  dom.btnDockDrivers?.addEventListener('click', deps.openDriversModal);
+  dom.btnDockGarages?.addEventListener('click', deps.openGarageUpgradeModal);
+  dom.btnDockContacts?.addEventListener('click', deps.openContactsModal);
+  dom.btnDockSkills?.addEventListener('click', deps.openSkillTreeModal);
   dom.btnOpenCargoLoad.addEventListener('click', deps.openCargoLoadingModal);
 
-  dom.btnOpenBaseUpgrade.addEventListener('click', () => {
-    state.activeShopTab = 'base';
-    for (const t of dom.shopTabs) {
-      t.classList.toggle('active', t.dataset.shopTab === 'base');
-    }
-    deps.openShopModal();
-  });
+  dom.btnOpenBaseUpgrade.addEventListener('click', deps.openBaseUpgradeModal);
 
   dom.btnDevMoney.addEventListener('click', deps.onDevMoneyAdded);
 
@@ -330,6 +448,12 @@ export function createHud(deps: HudDeps): HudController {
         deps.closeGarageAssignModal();
       } else if (dom.driversModalEl && !dom.driversModalEl.classList.contains('hidden')) {
         deps.closeDriversModal();
+      } else if (dom.contactsModalEl && !dom.contactsModalEl.classList.contains('hidden')) {
+        deps.closeContactsModal();
+      } else if (dom.skillTreeModalEl && !dom.skillTreeModalEl.classList.contains('hidden')) {
+        deps.closeSkillTreeModal();
+      } else if (dom.baseUpgradeModalEl && !dom.baseUpgradeModalEl.classList.contains('hidden')) {
+        deps.closeBaseUpgradeModal();
       } else if (dom.garageUpgradeModalEl && !dom.garageUpgradeModalEl.classList.contains('hidden')) {
         deps.closeGarageUpgradeModal();
       } else if (!dom.shopModalEl.classList.contains('hidden')) {
@@ -350,6 +474,9 @@ export function createHud(deps: HudDeps): HudController {
     } else if (key === 'l') {
       if (dom.shopModalEl.classList.contains('hidden')) deps.openShopModal();
       else deps.closeShopModal();
+    } else if (key === 'h') {
+      if (dom.skillTreeModalEl?.classList.contains('hidden')) deps.openSkillTreeModal();
+      else deps.closeSkillTreeModal();
     } else if (key === 'g' && world.gridHelper) {
       world.gridHelper.visible = !world.gridHelper.visible;
       dom.settingGridToggle.checked = world.gridHelper.visible;
@@ -379,6 +506,8 @@ export function createHud(deps: HudDeps): HudController {
     refreshVehicleSubtitle,
     refreshBaseLevelUi,
     refreshContractsAndLevelHud,
+    refreshSkillPointsHud,
+    refreshScheduledTaskUi,
     showLevelUpToast,
     updateDeliveryUi,
     clearTimers,

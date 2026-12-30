@@ -23,6 +23,8 @@ export class StreetLampSystem {
   private readonly haloMesh: THREE.InstancedMesh;
   private readonly haloMat: THREE.MeshBasicMaterial;
   private readonly pointLights: THREE.PointLight[] = [];
+  private readonly nearestSpots: Array<LampSpot | null> = [null, null, null, null];
+  private readonly nearestDistSq: number[] = [Infinity, Infinity, Infinity, Infinity];
 
   constructor(region: RegionMapData, maxLamps = 34) {
     this.group.name = 'StreetLampSystem';
@@ -179,29 +181,37 @@ export class StreetLampSystem {
       return;
     }
 
-    // Find up to 4 closest street lamps within 145m of the camera
+    // Find up to 4 closest street lamps within 145m of the camera (zero per-frame allocations)
     const maxDistSq = 145 * 145;
-    const nearest: Array<{ spot: LampSpot; distSq: number }> = [];
+    let foundCount = 0;
+    for (let k = 0; k < 4; k++) {
+      this.nearestSpots[k] = null;
+      this.nearestDistSq[k] = Infinity;
+    }
+
     for (let i = 0; i < this.spots.length; i++) {
       const s = this.spots[i];
       const dx = s.lampX - cameraPos.x;
       const dz = s.lampZ - cameraPos.z;
       const dSq = dx * dx + dz * dz;
-      if (dSq > maxDistSq) continue;
-      if (nearest.length < 4) {
-        nearest.push({ spot: s, distSq: dSq });
-        nearest.sort((a, b) => a.distSq - b.distSq);
-      } else if (dSq < nearest[3].distSq) {
-        nearest[3] = { spot: s, distSq: dSq };
-        nearest.sort((a, b) => a.distSq - b.distSq);
+      if (dSq > maxDistSq || dSq >= this.nearestDistSq[3]) continue;
+
+      let insertIdx = 3;
+      while (insertIdx > 0 && dSq < this.nearestDistSq[insertIdx - 1]) {
+        this.nearestDistSq[insertIdx] = this.nearestDistSq[insertIdx - 1];
+        this.nearestSpots[insertIdx] = this.nearestSpots[insertIdx - 1];
+        insertIdx -= 1;
       }
+      this.nearestDistSq[insertIdx] = dSq;
+      this.nearestSpots[insertIdx] = s;
+      if (foundCount < 4) foundCount += 1;
     }
 
     const intensity = nightFactor * 16;
     for (let i = 0; i < this.pointLights.length; i++) {
       const light = this.pointLights[i];
-      if (i < nearest.length) {
-        const s = nearest[i].spot;
+      const s = i < foundCount ? this.nearestSpots[i] : null;
+      if (s) {
         light.position.set(s.lampX, 4.9, s.lampZ);
         light.intensity = intensity;
         light.visible = true;

@@ -2,6 +2,7 @@ import type { DomRefs } from './dom';
 import type { SceneContext } from './scene';
 import type { AppState } from './state';
 import { getVehicleSpecById, type FleetVehicleSpec } from './types/logistics';
+import { computeSkillBonuses } from './types/skills';
 import type { CameraMode } from './world/CameraController';
 import type { WorldSystems } from './world/mapLoader';
 import { saveToSlot, type CompanyProfile } from './world/SaveManager';
@@ -98,6 +99,9 @@ export function createGameSession(deps: GameSessionDeps): GameSessionController 
     world.garageSystem?.syncStates(profile.garages, profile.colorHex, profile.name);
     world.driverSystem.setAccentColor(profile.colorHex);
     world.driverSystem.restoreDrivers(profile.hiredDrivers ?? []);
+    const skillBonuses = computeSkillBonuses(profile.skillLevels ?? {});
+    world.driverSystem.setSkillBonuses(skillBonuses);
+    world.contractSystem?.setSkillBonuses(skillBonuses);
     world.contractSystem?.restoreState(
       profile.companyLevel,
       profile.xp,
@@ -141,7 +145,7 @@ export function createGameSession(deps: GameSessionDeps): GameSessionController 
     } else {
       deps.syncBaseLoadCardVisibility();
       if (!profile.tutorialCompleted) {
-        tutorial.start('open_load_modal');
+        tutorial.start('tour_hud_top');
       }
     }
   };
@@ -169,6 +173,8 @@ export function createGameSession(deps: GameSessionDeps): GameSessionController 
     dom.contractsModalEl.classList.add('hidden');
     dom.fleetMapModalEl?.classList.add('hidden');
     dom.garageUpgradeModalEl?.classList.add('hidden');
+    dom.baseUpgradeModalEl?.classList.add('hidden');
+    dom.contactsModalEl?.classList.add('hidden');
     dom.garageAssignModalEl?.classList.add('hidden');
     dom.driversModalEl?.classList.add('hidden');
     dom.charDialogModalEl?.classList.add('hidden');

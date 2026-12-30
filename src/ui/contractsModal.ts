@@ -5,13 +5,16 @@ import type { CameraMode } from '../world/CameraController';
 import type { DeliveryLocation } from '../world/DeliverySystem';
 import type { WorldSystems } from '../world/mapLoader';
 import type { CompanyProfile } from '../world/SaveManager';
+import type { TutorialManager } from '../world/TutorialManager';
 
 export interface ContractsModalDeps {
   dom: DomRefs;
   state: AppState;
   world: WorldSystems;
+  tutorial: TutorialManager;
   saveCompanyProfile: (profile: CompanyProfile) => void;
   refreshContractsAndLevelHud: () => void;
+  refreshScheduledTaskUi: () => void;
   syncBaseLoadCardVisibility: () => void;
   showLevelUpToast: (title: string, desc: string) => void;
   setCameraMode: (mode: CameraMode) => void;
@@ -27,7 +30,7 @@ export interface ContractsModalController {
 }
 
 export function createContractsModal(deps: ContractsModalDeps): ContractsModalController {
-  const { dom, state, world } = deps;
+  const { dom, state, world, tutorial } = deps;
 
   let contractsAlertTimer: number | null = null;
 
@@ -55,6 +58,9 @@ export function createContractsModal(deps: ContractsModalDeps): ContractsModalCo
   const render = (): void => {
     if (!world.contractSystem || !world.deliverySystem) return;
     deps.refreshContractsAndLevelHud();
+    if (dom.contractsBalanceEl) {
+      dom.contractsBalanceEl.textContent = `€ ${world.deliverySystem.getMoney().toLocaleString('pt-BR')}`;
+    }
     dom.contractsListEl.innerHTML = '';
 
     if (state.activeContractsTab === 'offers') {
@@ -96,7 +102,14 @@ export function createContractsModal(deps: ContractsModalDeps): ContractsModalCo
         row.querySelector('button')!.addEventListener('click', () => {
           const res = world.contractSystem!.acceptOffer(offer.id);
           if (!res.ok && res.error) showContractsAlert(res.error);
-          else if (state.activeProfile) deps.saveCompanyProfile(state.activeProfile);
+          else {
+            if (state.activeProfile) deps.saveCompanyProfile(state.activeProfile);
+            if (tutorial.isActive() && tutorial.getStep() === 'accept_first_contract') {
+              close();
+              tutorial.setStep('open_load_modal');
+              return;
+            }
+          }
           render();
         });
         dom.contractsListEl.appendChild(row);
@@ -149,29 +162,7 @@ export function createContractsModal(deps: ContractsModalDeps): ContractsModalCo
         });
         dom.contractsListEl.appendChild(row);
       }
-      return;
     }
-
-    // Tab 3: Live mini-inventories of unlocked city clients
-    const stocks = world.contractSystem.getCompanyStocks().sort((a, b) => a.stockPct - b.stockPct);
-    const grid = document.createElement('div');
-    grid.className = 'stock-grid';
-    for (const s of stocks) {
-      const pct = Math.round(s.stockPct);
-      const cls = pct < 30 ? 'low' : pct < 60 ? 'mid' : '';
-      const card = document.createElement('div');
-      card.className = 'stock-card';
-      card.innerHTML = `
-        <div class="stock-card-head">
-          <strong>${s.name}</strong>
-          <span>${pct}%</span>
-        </div>
-        <div class="stock-bar-track"><div class="stock-bar-fill ${cls}" style="width:${pct}%"></div></div>
-        <span class="contract-meta">${pct < 45 ? '⚠️ Precisa de reposição' : 'Estoque estável'}</span>
-      `;
-      grid.appendChild(card);
-    }
-    dom.contractsListEl.appendChild(grid);
   };
 
   const open = (tab?: ContractsTab): void => {
@@ -186,6 +177,9 @@ export function createContractsModal(deps: ContractsModalDeps): ContractsModalCo
     render();
     dom.contractsModalEl.classList.remove('hidden');
     deps.syncBaseLoadCardVisibility();
+    if (tutorial.isActive() && tutorial.getStep() === 'open_contracts_first') {
+      tutorial.setStep('accept_first_contract');
+    }
   };
 
   const handleVisitArrived = (visitedLoc: DeliveryLocation): void => {
@@ -223,6 +217,7 @@ export function createContractsModal(deps: ContractsModalDeps): ContractsModalCo
 
   // Wire contract modal & Legit character visit events
   dom.btnCloseContracts.addEventListener('click', close);
+  dom.btnContractsBack?.addEventListener('click', close);
   dom.contractsModalEl.addEventListener('click', (e) => {
     if (e.target === dom.contractsModalEl) close();
   });
@@ -246,20 +241,47 @@ export function createContractsModal(deps: ContractsModalDeps): ContractsModalCo
     dom.charDialogFallbackEl?.classList.remove('hidden');
   });
 
-  dom.btnVisitLegit?.addEventListener('click', () => {
-    if (!world.deliverySystem || state.mustEquipFirstVehicle) return;
-    if (world.deliverySystem.isRouteInProgress()) {
-      showContractsAlert(
-        '⚠️ Termine sua rota atual e volte à Sede antes de visitar o Supermercado do Legit.',
-      );
-      return;
+  const syncScheduledVisitUi = (scheduledLocId: string | null): void => {
+    const subEl = dom.btnDockVisitLegit?.querySelector('small');
+    if (subEl) {
+      subEl.textContent =
+        scheduledLocId === 'comp-super-1'
+          ? '📅 Agendado p/ após entrega atual (clique p/ cancelar)'
+          : 'Dirigir até lá (contrato raro)';
     }
-    const started = world.deliverySystem.startLocationVisit('comp-super-1');
-    if (started) {
+    if (dom.btnVisitLegit) {
+      dom.btnVisitLegit.textContent =
+        scheduledLocId === 'comp-super-1'
+          ? '📅 Visita Agendada (Cancelar)'
+          : '🚗 Visitar Supermercado do Legit';
+    }
+    deps.refreshScheduledTaskUi();
+  };
+
+  world.deliverySystem?.setOnScheduledVisitChanged(syncScheduledVisitUi);
+
+  const triggerLegitVisit = (): void => {
+    if (!world.deliverySystem || state.mustEquipFirstVehicle) return;
+    const outcome = world.deliverySystem.scheduleOrStartVisit('comp-super-1');
+    if (outcome === 'started') {
       close();
       deps.setCameraMode('chase');
+    } else if (outcome === 'scheduled') {
+      close();
+      deps.showLevelUpToast(
+        '📅 Visita Agendada: Supermercado do Legit',
+        'Assim que concluir sua entrega atual, a van seguirá direto para lá verificar novidades!',
+      );
+    } else if (outcome === 'cancelled') {
+      deps.showLevelUpToast(
+        'Agendamento Cancelado',
+        'A visita ao Supermercado do Legit foi removida da fila.',
+      );
     }
-  });
+  };
+
+  dom.btnVisitLegit?.addEventListener('click', triggerLegitVisit);
+  dom.btnDockVisitLegit?.addEventListener('click', triggerLegitVisit);
 
   dom.btnCharAccept?.addEventListener('click', () => {
     if (!state.pendingVisitOffer || !world.contractSystem) return;

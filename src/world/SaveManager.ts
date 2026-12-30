@@ -27,6 +27,7 @@ export interface CompanyProfile {
   vehicleHomes: string[];
   hiredDrivers: HiredDriver[];
   acceptedContracts: AcceptedContract[];
+  skillLevels: Record<string, number>;
   activeVehicleId: string | null;
   tutorialCompleted: boolean;
   savedAt: string;
@@ -128,6 +129,17 @@ function normalizeProfile(raw: unknown): CompanyProfile | null {
         inTransitLoads: 0,
       }));
 
+    const rawSkills =
+      parsed.skillLevels && typeof parsed.skillLevels === 'object'
+        ? (parsed.skillLevels as Record<string, unknown>)
+        : {};
+    const skillLevels: Record<string, number> = {};
+    for (const [k, v] of Object.entries(rawSkills)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        skillLevels[k] = Math.floor(v);
+      }
+    }
+
     return {
       name: parsed.name,
       colorHex: parsed.colorHex,
@@ -148,6 +160,7 @@ function normalizeProfile(raw: unknown): CompanyProfile | null {
       vehicleHomes,
       hiredDrivers,
       acceptedContracts,
+      skillLevels,
       activeVehicleId: activeId,
       tutorialCompleted: parsed.tutorialCompleted === true,
       savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : new Date().toISOString(),

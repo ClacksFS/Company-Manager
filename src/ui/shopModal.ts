@@ -330,7 +330,7 @@ export function createShopModal(deps: ShopModalDeps): ShopModalController {
           state.mustEquipFirstVehicle = false;
           close();
           if (tutorial.isActive() && tutorial.getStep() === 'equip_vehicle') {
-            tutorial.setStep('open_load_modal');
+            tutorial.setStep('tour_hud_top');
           }
           return;
         }

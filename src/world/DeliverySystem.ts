@@ -202,7 +202,9 @@ export class DeliverySystem {
 
   private state: VanState = 'waiting_load_at_base';
   private isVisitTrip = false;
+  private scheduledVisitLocationId: string | null = null;
   private onVisitArrivedCallback: ((location: DeliveryLocation) => void) | null = null;
+  private onScheduledVisitChangedCallback: ((locationId: string | null) => void) | null = null;
   private stopIndex = 0; // 0..deliveryStops.length-1, or -1 when returning to base
   private currentTarget: DeliveryLocation;
 
@@ -681,6 +683,8 @@ export class DeliverySystem {
     this.money = Math.max(0, money);
     this.completedDeliveries = completedDeliveries;
     this.isVisitTrip = false;
+    this.scheduledVisitLocationId = null;
+    this.onScheduledVisitChangedCallback?.(null);
     this.parkAtBaseForLoading();
     this.emitSnapshot();
   }
@@ -1122,6 +1126,63 @@ export class DeliverySystem {
     this.onVisitArrivedCallback = cb;
   }
 
+  public setOnScheduledVisitChanged(cb: (locationId: string | null) => void): void {
+    this.onScheduledVisitChangedCallback = cb;
+  }
+
+  public getScheduledVisitLocationId(): string | null {
+    return this.scheduledVisitLocationId;
+  }
+
+  public isVisitInProgress(): boolean {
+    return this.isVisitTrip;
+  }
+
+  public getLocationNameById(locationId: string): string {
+    return this.locations.find((l) => l.id === locationId)?.name ?? locationId;
+  }
+
+  /**
+   * Starts a visit immediately if idle at Base HQ, or schedules it to begin automatically
+   * as soon as the player finishes their current delivery route! Clicking again cancels.
+   */
+  public scheduleOrStartVisit(
+    locationId: string,
+  ): 'started' | 'scheduled' | 'cancelled' | 'invalid' {
+    const target = this.deliveryStops.find((s) => s.id === locationId);
+    if (!target) return 'invalid';
+
+    if (this.state === 'waiting_load_at_base') {
+      this.scheduledVisitLocationId = null;
+      this.onScheduledVisitChangedCallback?.(null);
+      return this.startLocationVisit(locationId) ? 'started' : 'invalid';
+    }
+
+    if (this.scheduledVisitLocationId === locationId) {
+      this.scheduledVisitLocationId = null;
+      this.onScheduledVisitChangedCallback?.(null);
+      return 'cancelled';
+    }
+
+    this.scheduledVisitLocationId = locationId;
+    this.onScheduledVisitChangedCallback?.(locationId);
+    return 'scheduled';
+  }
+
+  private launchScheduledVisitFrom(fromNodeId: number): boolean {
+    if (!this.scheduledVisitLocationId) return false;
+    const target = this.deliveryStops.find((s) => s.id === this.scheduledVisitLocationId);
+    this.scheduledVisitLocationId = null;
+    this.onScheduledVisitChangedCallback?.(null);
+    if (!target) return false;
+
+    this.isVisitTrip = true;
+    this.activeRouteStops = [target];
+    this.stopIndex = 0;
+    this.startLeg(fromNodeId, target);
+    return true;
+  }
+
   public startLocationVisit(locationId: string): boolean {
     if (this.state !== 'waiting_load_at_base') return false;
     const target = this.deliveryStops.find((s) => s.id === locationId);
@@ -1390,7 +1451,9 @@ export class DeliverySystem {
             stepDist = 0;
             if (this.currentTarget.kind === 'base') {
               this.isVisitTrip = false;
-              this.parkAtBaseForLoading();
+              if (!this.launchScheduledVisitFrom(this.baseLocation.nodeId)) {
+                this.parkAtBaseForLoading();
+              }
             } else if (this.isVisitTrip) {
               this.state = 'arrived_delivery';
               this.onVisitArrivedCallback?.(this.currentTarget);
@@ -1419,7 +1482,7 @@ export class DeliverySystem {
         this.stopIndex += 1;
         if (this.stopIndex < this.activeRouteStops.length) {
           this.startLeg(prevNode, this.activeRouteStops[this.stopIndex]);
-        } else {
+        } else if (!this.launchScheduledVisitFrom(prevNode)) {
           this.stopIndex = -1;
           this.startLeg(prevNode, this.baseLocation);
         }

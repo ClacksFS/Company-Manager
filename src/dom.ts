@@ -21,6 +21,10 @@ export interface DomRefs {
   companyNameInput: HTMLInputElement;
   fleetColorPickerEl: HTMLDivElement;
   settingGridToggle: HTMLInputElement;
+  settingMusicVolume: HTMLInputElement | null;
+  settingMusicVolumeValueEl: HTMLSpanElement | null;
+  btnSettingMusicMute: HTMLButtonElement | null;
+  btnReplayTutorial: HTMLButtonElement | null;
 
   // Equipment Shop modal elements
   shopModalEl: HTMLDivElement;
@@ -70,12 +74,14 @@ export interface DomRefs {
   // Contracts modal & Level-up HUD elements
   contractsModalEl: HTMLDivElement;
   contractsListEl: HTMLDivElement;
-  contractsWarehousePillEl: HTMLDivElement;
+  contractsBalanceEl: HTMLElement | null;
+  contractsWarehousePillEl: HTMLElement;
   contractsAlertBoxEl: HTMLDivElement;
   tabContractsOffersEl: HTMLButtonElement;
   tabContractsWarehouseEl: HTMLButtonElement;
   btnOpenContracts: HTMLButtonElement;
   btnCloseContracts: HTMLButtonElement;
+  btnContractsBack: HTMLButtonElement | null;
   contractsTabs: HTMLButtonElement[];
 
   hudLevelLabelEl: HTMLElement;
@@ -111,6 +117,15 @@ export interface DomRefs {
   deliveryActionBtn: HTMLButtonElement;
   controlsFooterEl: HTMLElement | null;
 
+  // Player Task Queue Panel (Right Side HUD)
+  hudTaskPanelEl: HTMLDivElement | null;
+  hudTaskCurrentTitleEl: HTMLElement | null;
+  hudTaskCurrentSubEl: HTMLElement | null;
+  hudTaskNextBoxEl: HTMLDivElement | null;
+  hudTaskNextTitleEl: HTMLElement | null;
+  hudTaskNextSubEl: HTMLElement | null;
+  btnCancelScheduledTask: HTMLButtonElement | null;
+
   camButtons: HTMLButtonElement[];
   speedButtons: HTMLButtonElement[];
 
@@ -118,16 +133,18 @@ export interface DomRefs {
   btnOpenFleetMap: HTMLButtonElement | null;
   fleetMapModalEl: HTMLDivElement | null;
   btnCloseFleetMap: HTMLButtonElement | null;
+  btnFleetMapBack: HTMLButtonElement | null;
   btnOpenGarageUpgradesAll: HTMLButtonElement | null;
-  fleetMapSummaryEl: HTMLDivElement | null;
+  fleetMapSummaryEl: HTMLElement | null;
   fleetMapCanvasEl: HTMLCanvasElement | null;
   fleetMapPinsEl: HTMLDivElement | null;
-  fleetInspectorCardEl: HTMLDivElement | null;
-  fleetBaysDrawerEl: HTMLDivElement | null;
-  fleetPointsListEl: HTMLDivElement | null;
   garageUpgradeModalEl: HTMLDivElement | null;
   garageUpgTitleEl: HTMLHeadingElement | null;
-  garageUpgBalanceEl: HTMLDivElement | null;
+  garageUpgBalanceEl: HTMLElement | null;
+  garageUpgFleetStatEl: HTMLElement | null;
+  garageUpgDriversStatEl: HTMLElement | null;
+  garageUpgCountStatEl: HTMLElement | null;
+  garageMgrListEl: HTMLDivElement | null;
   garageUpgGridEl: HTMLDivElement | null;
   btnBackToFleetMap: HTMLButtonElement | null;
   btnCloseGarageUpg: HTMLButtonElement | null;
@@ -136,6 +153,26 @@ export interface DomRefs {
   assignVehicleSubtitleEl: HTMLParagraphElement | null;
   garageAssignListEl: HTMLDivElement | null;
   btnCloseAssign: HTMLButtonElement | null;
+
+  // Dedicated Base HQ Evolution modal
+  baseUpgradeModalEl: HTMLDivElement | null;
+  baseModalBalanceEl: HTMLElement | null;
+  baseModalLevelStatEl: HTMLElement | null;
+  baseModalSlotsStatEl: HTMLElement | null;
+  baseModalWhStatEl: HTMLElement | null;
+  baseModalLevelsListEl: HTMLDivElement | null;
+  baseModalDetailEl: HTMLDivElement | null;
+  btnBaseModalBack: HTMLButtonElement | null;
+  btnCloseBaseModal: HTMLButtonElement | null;
+
+  // Dedicated Contacts modal
+  contactsModalEl: HTMLDivElement | null;
+  contactsCountStatEl: HTMLElement | null;
+  contactsSchedStatEl: HTMLElement | null;
+  contactsModalListEl: HTMLDivElement | null;
+  contactsModalDetailEl: HTMLDivElement | null;
+  btnContactsModalBack: HTMLButtonElement | null;
+  btnCloseContactsModal: HTMLButtonElement | null;
 
   // Drivers modal
   btnOpenDriversFromFleet: HTMLButtonElement | null;
@@ -149,6 +186,20 @@ export interface DomRefs {
   driversAlertBoxEl: HTMLDivElement | null;
   driversBodyEl: HTMLDivElement | null;
 
+  // Bottom ETS2 Dock elements
+  hudBottomDockEl: HTMLElement | null;
+  dockContractsBadgeEl: HTMLSpanElement | null;
+  dockBaseLevelSubEl: HTMLElement | null;
+  btnDockContractsOffers: HTMLButtonElement | null;
+  btnDockContractsWarehouse: HTMLButtonElement | null;
+  btnDockCompany: HTMLButtonElement | null;
+  btnDockDrivers: HTMLButtonElement | null;
+  btnDockGarages: HTMLButtonElement | null;
+  btnDockDealer: HTMLButtonElement | null;
+  btnDockShopOwned: HTMLButtonElement | null;
+  btnDockContacts: HTMLButtonElement | null;
+  btnDockVisitLegit: HTMLButtonElement | null;
+
   // Character visit dialog
   btnVisitLegit: HTMLButtonElement | null;
   charDialogModalEl: HTMLDivElement | null;
@@ -159,6 +210,18 @@ export interface DomRefs {
   charDialogOfferBoxEl: HTMLDivElement | null;
   btnCharAccept: HTMLButtonElement | null;
   btnCharReturn: HTMLButtonElement | null;
+
+  // Skill Tree modal & dock refs
+  btnDockSkills: HTMLButtonElement | null;
+  dockSkillsSubEl: HTMLElement | null;
+  skillTreeModalEl: HTMLDivElement | null;
+  btnSkillTreeBack: HTMLButtonElement | null;
+  btnCloseSkillTree: HTMLButtonElement | null;
+  skillTreeLevelEl: HTMLElement | null;
+  skillTreePointsEl: HTMLElement | null;
+  skillTreeCargosEl: HTMLElement | null;
+  skillTreeCanvasEl: HTMLDivElement | null;
+  skillTreeInspectorEl: HTMLElement | null;
 }
 
 export function getDomRefs(): DomRefs {
@@ -185,6 +248,14 @@ export function getDomRefs(): DomRefs {
     companyNameInput: document.getElementById('company-name-input') as HTMLInputElement,
     fleetColorPickerEl: document.getElementById('fleet-color-picker') as HTMLDivElement,
     settingGridToggle: document.getElementById('setting-grid-toggle') as HTMLInputElement,
+    settingMusicVolume: document.getElementById('setting-music-volume') as HTMLInputElement | null,
+    settingMusicVolumeValueEl: document.getElementById(
+      'setting-music-volume-value',
+    ) as HTMLSpanElement | null,
+    btnSettingMusicMute: document.getElementById(
+      'btn-setting-music-mute',
+    ) as HTMLButtonElement | null,
+    btnReplayTutorial: document.getElementById('btn-replay-tutorial') as HTMLButtonElement | null,
 
     // Equipment Shop modal elements
     shopModalEl: document.getElementById('shop-modal') as HTMLDivElement,
@@ -234,12 +305,14 @@ export function getDomRefs(): DomRefs {
     // Contracts modal & Level-up HUD elements
     contractsModalEl: document.getElementById('contracts-modal') as HTMLDivElement,
     contractsListEl: document.getElementById('contracts-list') as HTMLDivElement,
-    contractsWarehousePillEl: document.getElementById('contracts-warehouse-pill') as HTMLDivElement,
+    contractsBalanceEl: document.getElementById('contracts-balance'),
+    contractsWarehousePillEl: document.getElementById('contracts-warehouse-pill') as HTMLElement,
     contractsAlertBoxEl: document.getElementById('contracts-alert-box') as HTMLDivElement,
     tabContractsOffersEl: document.getElementById('tab-contracts-offers') as HTMLButtonElement,
     tabContractsWarehouseEl: document.getElementById('tab-contracts-warehouse') as HTMLButtonElement,
     btnOpenContracts: document.getElementById('btn-open-contracts') as HTMLButtonElement,
     btnCloseContracts: document.getElementById('btn-close-contracts') as HTMLButtonElement,
+    btnContractsBack: document.getElementById('btn-contracts-back') as HTMLButtonElement | null,
     contractsTabs: Array.from(document.querySelectorAll<HTMLButtonElement>('.contracts-tab')),
 
     hudLevelLabelEl: document.getElementById('hud-level-label') as HTMLElement,
@@ -275,6 +348,15 @@ export function getDomRefs(): DomRefs {
     deliveryActionBtn: document.getElementById('delivery-action-btn') as HTMLButtonElement,
     controlsFooterEl: document.querySelector<HTMLElement>('.hud-bottom-left'),
 
+    // Player Task Queue Panel (Right Side HUD)
+    hudTaskPanelEl: document.getElementById('hud-task-panel') as HTMLDivElement | null,
+    hudTaskCurrentTitleEl: document.getElementById('hud-task-current-title'),
+    hudTaskCurrentSubEl: document.getElementById('hud-task-current-sub'),
+    hudTaskNextBoxEl: document.getElementById('hud-task-next-box') as HTMLDivElement | null,
+    hudTaskNextTitleEl: document.getElementById('hud-task-next-title'),
+    hudTaskNextSubEl: document.getElementById('hud-task-next-sub'),
+    btnCancelScheduledTask: document.getElementById('btn-cancel-scheduled-task') as HTMLButtonElement | null,
+
     camButtons: Array.from(document.querySelectorAll<HTMLButtonElement>('.cam-btn')),
     speedButtons: Array.from(document.querySelectorAll<HTMLButtonElement>('.speed-btn[data-speed]')),
 
@@ -282,16 +364,18 @@ export function getDomRefs(): DomRefs {
     btnOpenFleetMap: document.getElementById('btn-open-fleet-map') as HTMLButtonElement | null,
     fleetMapModalEl: document.getElementById('fleet-map-modal') as HTMLDivElement | null,
     btnCloseFleetMap: document.getElementById('btn-close-fleet-map') as HTMLButtonElement | null,
+    btnFleetMapBack: document.getElementById('btn-fleet-map-back') as HTMLButtonElement | null,
     btnOpenGarageUpgradesAll: document.getElementById('btn-open-garage-upgrades-all') as HTMLButtonElement | null,
-    fleetMapSummaryEl: document.getElementById('fleet-map-summary') as HTMLDivElement | null,
+    fleetMapSummaryEl: document.getElementById('fleet-map-summary'),
     fleetMapCanvasEl: document.getElementById('fleet-map-canvas') as HTMLCanvasElement | null,
     fleetMapPinsEl: document.getElementById('fleet-map-pins') as HTMLDivElement | null,
-    fleetInspectorCardEl: document.getElementById('fleet-inspector-card') as HTMLDivElement | null,
-    fleetBaysDrawerEl: document.getElementById('fleet-bays-drawer') as HTMLDivElement | null,
-    fleetPointsListEl: document.getElementById('fleet-points-list') as HTMLDivElement | null,
     garageUpgradeModalEl: document.getElementById('garage-upgrade-modal') as HTMLDivElement | null,
     garageUpgTitleEl: document.getElementById('garage-upg-title') as HTMLHeadingElement | null,
-    garageUpgBalanceEl: document.getElementById('garage-upg-balance') as HTMLDivElement | null,
+    garageUpgBalanceEl: document.getElementById('garage-upg-balance'),
+    garageUpgFleetStatEl: document.getElementById('garage-upg-fleet-stat'),
+    garageUpgDriversStatEl: document.getElementById('garage-upg-drivers-stat'),
+    garageUpgCountStatEl: document.getElementById('garage-upg-count-stat'),
+    garageMgrListEl: document.getElementById('garage-mgr-list') as HTMLDivElement | null,
     garageUpgGridEl: document.getElementById('garage-upg-grid') as HTMLDivElement | null,
     btnBackToFleetMap: document.getElementById('btn-back-to-fleet-map') as HTMLButtonElement | null,
     btnCloseGarageUpg: document.getElementById('btn-close-garage-upg') as HTMLButtonElement | null,
@@ -300,6 +384,26 @@ export function getDomRefs(): DomRefs {
     assignVehicleSubtitleEl: document.getElementById('assign-vehicle-subtitle') as HTMLParagraphElement | null,
     garageAssignListEl: document.getElementById('garage-assign-list') as HTMLDivElement | null,
     btnCloseAssign: document.getElementById('btn-close-assign') as HTMLButtonElement | null,
+
+    // Dedicated Base HQ Evolution modal
+    baseUpgradeModalEl: document.getElementById('base-upgrade-modal') as HTMLDivElement | null,
+    baseModalBalanceEl: document.getElementById('base-modal-balance'),
+    baseModalLevelStatEl: document.getElementById('base-modal-level-stat'),
+    baseModalSlotsStatEl: document.getElementById('base-modal-slots-stat'),
+    baseModalWhStatEl: document.getElementById('base-modal-wh-stat'),
+    baseModalLevelsListEl: document.getElementById('base-modal-levels-list') as HTMLDivElement | null,
+    baseModalDetailEl: document.getElementById('base-modal-detail') as HTMLDivElement | null,
+    btnBaseModalBack: document.getElementById('btn-base-modal-back') as HTMLButtonElement | null,
+    btnCloseBaseModal: document.getElementById('btn-close-base-modal') as HTMLButtonElement | null,
+
+    // Dedicated Contacts modal
+    contactsModalEl: document.getElementById('contacts-modal') as HTMLDivElement | null,
+    contactsCountStatEl: document.getElementById('contacts-count-stat'),
+    contactsSchedStatEl: document.getElementById('contacts-sched-stat'),
+    contactsModalListEl: document.getElementById('contacts-modal-list') as HTMLDivElement | null,
+    contactsModalDetailEl: document.getElementById('contacts-modal-detail') as HTMLDivElement | null,
+    btnContactsModalBack: document.getElementById('btn-contacts-modal-back') as HTMLButtonElement | null,
+    btnCloseContactsModal: document.getElementById('btn-close-contacts-modal') as HTMLButtonElement | null,
 
     // Drivers modal
     btnOpenDriversFromFleet: document.getElementById('btn-open-drivers-from-fleet') as HTMLButtonElement | null,
@@ -313,6 +417,20 @@ export function getDomRefs(): DomRefs {
     driversAlertBoxEl: document.getElementById('drivers-alert-box') as HTMLDivElement | null,
     driversBodyEl: document.getElementById('drivers-body') as HTMLDivElement | null,
 
+    // Bottom ETS2 Dock elements
+    hudBottomDockEl: document.getElementById('hud-bottom-dock'),
+    dockContractsBadgeEl: document.getElementById('dock-contracts-badge') as HTMLSpanElement | null,
+    dockBaseLevelSubEl: document.getElementById('dock-base-level-sub'),
+    btnDockContractsOffers: document.getElementById('btn-dock-contracts-offers') as HTMLButtonElement | null,
+    btnDockContractsWarehouse: document.getElementById('btn-dock-contracts-warehouse') as HTMLButtonElement | null,
+    btnDockCompany: document.getElementById('btn-dock-company') as HTMLButtonElement | null,
+    btnDockDrivers: document.getElementById('btn-dock-drivers') as HTMLButtonElement | null,
+    btnDockGarages: document.getElementById('btn-dock-garages') as HTMLButtonElement | null,
+    btnDockDealer: document.getElementById('btn-dock-dealer') as HTMLButtonElement | null,
+    btnDockShopOwned: document.getElementById('btn-dock-shop-owned') as HTMLButtonElement | null,
+    btnDockContacts: document.getElementById('btn-dock-contacts') as HTMLButtonElement | null,
+    btnDockVisitLegit: document.getElementById('btn-dock-visit-legit') as HTMLButtonElement | null,
+
     // Character visit dialog
     btnVisitLegit: document.getElementById('btn-visit-legit') as HTMLButtonElement | null,
     charDialogModalEl: document.getElementById('character-dialog-modal') as HTMLDivElement | null,
@@ -323,5 +441,17 @@ export function getDomRefs(): DomRefs {
     charDialogOfferBoxEl: document.getElementById('char-dialog-offer-box') as HTMLDivElement | null,
     btnCharAccept: document.getElementById('btn-char-accept') as HTMLButtonElement | null,
     btnCharReturn: document.getElementById('btn-char-return') as HTMLButtonElement | null,
+
+    // Skill Tree modal & dock refs
+    btnDockSkills: document.getElementById('btn-dock-skills') as HTMLButtonElement | null,
+    dockSkillsSubEl: document.getElementById('dock-skills-sub'),
+    skillTreeModalEl: document.getElementById('skill-tree-modal') as HTMLDivElement | null,
+    btnSkillTreeBack: document.getElementById('btn-skill-tree-back') as HTMLButtonElement | null,
+    btnCloseSkillTree: document.getElementById('btn-close-skill-tree') as HTMLButtonElement | null,
+    skillTreeLevelEl: document.getElementById('skill-tree-level-stat'),
+    skillTreePointsEl: document.getElementById('skill-tree-points-stat'),
+    skillTreeCargosEl: document.getElementById('skill-tree-cargos-stat'),
+    skillTreeCanvasEl: document.getElementById('skill-tree-canvas') as HTMLDivElement | null,
+    skillTreeInspectorEl: document.getElementById('skill-tree-inspector'),
   };
 }

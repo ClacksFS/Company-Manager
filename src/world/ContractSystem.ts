@@ -4,25 +4,16 @@ import {
   type CargoCategory,
   type FleetVehicleSpec,
 } from '../types/logistics.ts';
+import type { SkillBonusesSnapshot } from '../types/skills.ts';
 import {
   CARGO_META,
   getUnlockLevelForLocation,
   getWarehouseCapacity,
   getXpRequiredForLevel,
-  SPECIAL_CHARACTER_MISSIONS,
 } from './ContractConfig.ts';
 import type { DeliveryLocation } from './DeliverySystem.ts';
 
 export { getUnlockLevelForLocation, getWarehouseCapacity, getXpRequiredForLevel };
-
-export interface CompanyStockState {
-  locationId: string;
-  name: string;
-  kind: DeliveryLocation['kind'];
-  unlockLevel: number;
-  stockPct: number; // 0..100
-  drainPerSec: number;
-}
 
 export interface SpecialMissionInfo {
   characterName: string;
@@ -87,7 +78,6 @@ export interface ContractCompletionResult {
 
 export class ContractSystem {
   private readonly locations: DeliveryLocation[];
-  private readonly stocks = new Map<string, CompanyStockState>();
   private offers: ContractOffer[] = [];
   private accepted: AcceptedContract[] = [];
   private activeContractId: string | null = null;
@@ -97,23 +87,11 @@ export class ContractSystem {
   private baseLevel: BaseHqLevel = 1;
   private nextContractSeq = 1;
   private spawnAccumSec = 0;
-  // Special character missions arrive every 10 to 15 minutes (600..900s) of gameplay
-  private specialMissionCooldownSec = 600 + Math.random() * 300;
   private readonly onSiteLastCheckedAt = new Map<string, number>();
+  private skillBonuses: SkillBonusesSnapshot | null = null;
 
   constructor(locations: DeliveryLocation[]) {
     this.locations = locations.filter((l) => l.kind !== 'base');
-    for (const loc of this.locations) {
-      const unlockLevel = getUnlockLevelForLocation(loc);
-      this.stocks.set(loc.id, {
-        locationId: loc.id,
-        name: loc.name,
-        kind: loc.kind,
-        unlockLevel,
-        stockPct: 48 + Math.random() * 42,
-        drainPerSec: loc.kind === 'house' ? 0.42 : loc.kind === 'farm' ? 0.28 : 0.34,
-      });
-    }
     // Seed 3 initial contracts immediately so Level 1 always has work ready
     this.seedInitialOffers();
   }
@@ -141,6 +119,10 @@ export class ContractSystem {
     this.baseLevel = level;
   }
 
+  public setSkillBonuses(bonuses: SkillBonusesSnapshot): void {
+    this.skillBonuses = bonuses;
+  }
+
   public getCompanyLevel(): number {
     return this.companyLevel;
   }
@@ -155,10 +137,10 @@ export class ContractSystem {
 
   public getUnlockedCount(): { unlocked: number; total: number } {
     let unlocked = 0;
-    for (const st of this.stocks.values()) {
-      if (st.unlockLevel <= this.companyLevel) unlocked += 1;
+    for (const loc of this.locations) {
+      if (getUnlockLevelForLocation(loc) <= this.companyLevel) unlocked += 1;
     }
-    return { unlocked, total: this.stocks.size };
+    return { unlocked, total: this.locations.length };
   }
 
   public getWarehouseStats(): { used: number; capacity: number } {
@@ -176,24 +158,17 @@ export class ContractSystem {
     return this.accepted;
   }
 
-  public getCompanyStocks(): CompanyStockState[] {
-    return Array.from(this.stocks.values()).filter((s) => s.unlockLevel <= this.companyLevel);
-  }
-
   public getActiveContract(): AcceptedContract | null {
     if (!this.activeContractId) return null;
     return this.accepted.find((c) => c.id === this.activeContractId) ?? null;
   }
 
   private getMaxConcurrentOffers(): number {
-    return Math.min(8, 3 + Math.floor(this.companyLevel / 2));
+    return 3;
   }
 
   private seedInitialOffers(): void {
-    const target = Math.min(3, this.getMaxConcurrentOffers());
-    // Seed Supermercado do Legit special mission once at session start so player can preview events immediately,
-    // then subsequent special character missions arrive every 10–15 minutes
-    this.tryGenerateSpecialMissionOffer('comp-super-1');
+    const target = this.getMaxConcurrentOffers();
     let guard = 0;
     while (this.offers.length < target && guard < 20) {
       guard += 1;
@@ -202,21 +177,15 @@ export class ContractSystem {
   }
 
   /**
-   * Advances company mini-inventories, expires unaccepted offers (shorter timer),
-   * ticks accepted warehouse contracts (generous timer), and spawns new orders gradually.
+   * Expires unaccepted offers (shorter timer), ticks accepted warehouse contracts
+   * (generous timer), and spawns new orders gradually.
    */
   public update(realDt: number, activeVehicle: FleetVehicleSpec): boolean {
     // Keep timers fair & readable even when DEV speed is cranked up
     const dt = Math.min(realDt, 0.25);
     let changed = false;
 
-    // 1. Drain mini-inventories of unlocked companies
-    for (const st of this.stocks.values()) {
-      if (st.unlockLevel > this.companyLevel) continue;
-      st.stockPct = Math.max(8, st.stockPct - st.drainPerSec * dt);
-    }
-
-    // 2. Tick shorter acceptance timers on unaccepted offers
+    // 1. Tick shorter acceptance timers on unaccepted offers
     for (let i = this.offers.length - 1; i >= 0; i--) {
       this.offers[i].acceptTimeLeftSec -= dt;
       if (this.offers[i].acceptTimeLeftSec <= 0) {
@@ -236,18 +205,8 @@ export class ContractSystem {
       }
     }
 
-    // 4. Gradually generate new offers from unlocked companies needing restock
+    // 3. Gradually generate up to 3 rotating company contract offers
     this.spawnAccumSec += dt;
-    this.specialMissionCooldownSec = Math.max(0, this.specialMissionCooldownSec - dt);
-    const hasSpecial = this.offers.some((o) => Boolean(o.specialMission));
-    // Special character missions arrive every 10–15 minutes and always have their own dedicated slot
-    if (!hasSpecial && this.specialMissionCooldownSec <= 0) {
-      if (this.tryGenerateSpecialMissionOffer()) {
-        this.specialMissionCooldownSec = 600 + Math.random() * 300;
-        changed = true;
-      }
-    }
-
     const spawnInterval = Math.max(7, 15 - this.companyLevel * 0.45);
     if (this.spawnAccumSec >= spawnInterval || this.offers.length < 2) {
       this.spawnAccumSec = 0;
@@ -261,102 +220,30 @@ export class ContractSystem {
     return changed;
   }
 
-  private tryGenerateSpecialMissionOffer(preferLocationId?: string): boolean {
-    const eligible = SPECIAL_CHARACTER_MISSIONS.filter(
-      (m) =>
-        m.minLevel <= this.companyLevel &&
-        !this.offers.some((o) => o.specialMission?.eventTitle === m.eventTitle) &&
-        !this.accepted.some((a) => a.specialMission?.eventTitle === m.eventTitle),
-    );
-    if (eligible.length === 0) return false;
-
-    const preferred = preferLocationId
-      ? eligible.find((m) => m.locationId === preferLocationId)
-      : undefined;
-    const picked = preferred ?? eligible[Math.floor(Math.random() * eligible.length)];
-    const loc = this.locations.find((l) => l.id === picked.locationId);
-    const meta = CARGO_META[picked.cargoId];
-    if (!loc || !meta) return false;
-
-    const baseLoads = this.companyLevel <= 2 ? 4 : Math.min(16, 4 + this.companyLevel);
-    const totalLoads = baseLoads + picked.extraLoads;
-    const payMult = 1 + (this.companyLevel - 1) * 0.025;
-    // Special character events always bring positive market surge (+15% to +35%)!
-    const priceDeltaPct = Math.round(15 + Math.random() * 20);
-    const rewardPerLoadEur = Math.max(
-      32,
-      Math.round(meta.basePay * 0.48 * payMult * (1 + priceDeltaPct / 100)),
-    );
-    const rewardEur = rewardPerLoadEur * totalLoads;
-    const baseXp = Math.round(
-      meta.baseXp * 1.35 * (0.7 + totalLoads * 0.14) * (1 + (this.companyLevel - 1) * 0.01),
-    );
-    const weightPerLoadKg =
-      meta.category === 'container'
-        ? 950
-        : meta.category === 'granel' || meta.category === 'perigosos'
-          ? 420
-          : 180;
-
-    const acceptDurationSec = Math.round(75 + Math.random() * 35);
-    const deliveryDurationSec = Math.round(300 + totalLoads * 50);
-
-    this.offers.unshift({
-      id: `ctr-${this.nextContractSeq++}`,
-      locationId: loc.id,
-      locationName: loc.name,
-      locationKind: loc.kind,
-      cargoId: picked.cargoId,
-      cargoLabel: meta.label,
-      cargoIcon: meta.icon,
-      cargoCategory: meta.category,
-      animationKind: meta.anim,
-      totalLoads,
-      weightPerLoadKg,
-      weightKg: totalLoads * weightPerLoadKg,
-      priceDeltaPct,
-      rewardPerLoadEur,
-      rewardEur,
-      baseXp,
-      bonusXpPct: 5,
-      acceptTimeLeftSec: acceptDurationSec,
-      acceptDurationSec,
-      deliveryDurationSec,
-      specialMission: {
-        characterName: picked.characterName,
-        characterRole: picked.characterRole,
-        characterAvatar: picked.characterAvatar,
-        eventTitle: picked.eventTitle,
-        quote: picked.quote,
-      },
-    });
-    return true;
-  }
-
   private tryGenerateOffer(preferStarterCompatible: boolean, activeVehicle?: FleetVehicleSpec): boolean {
-    const unlockedLocs = this.locations.filter(
-      (loc) => getUnlockLevelForLocation(loc) <= this.companyLevel,
-    );
+    const unlockedCargos = this.skillBonuses?.unlockedCargoIds ?? null;
+    const unlockedLocs = this.locations.filter((loc) => {
+      if (getUnlockLevelForLocation(loc) > this.companyLevel) return false;
+      if (!unlockedCargos) return true;
+      return loc.acceptedCargoIds.some((cid) => unlockedCargos.has(cid));
+    });
     if (unlockedLocs.length === 0) return false;
 
-    // Sort by lowest stock first (companies needing replenishment request orders first!)
-    const candidates = [...unlockedLocs].sort((a, b) => {
-      const sa = this.stocks.get(a.id)?.stockPct ?? 50;
-      const sb = this.stocks.get(b.id)?.stockPct ?? 50;
-      return sa - sb;
-    });
-
-    // Pick among the top few needy unlocked locations
-    const pool = candidates.slice(0, Math.min(candidates.length, 6));
-    const chosenLoc = pool[Math.floor(Math.random() * pool.length)];
+    const chosenLoc = unlockedLocs[Math.floor(Math.random() * unlockedLocs.length)];
 
     const validCargos = chosenLoc.acceptedCargoIds.filter((cid) => {
       const meta = CARGO_META[cid];
       if (!meta) return false;
+      if (unlockedCargos && !unlockedCargos.has(cid)) return false;
       if (preferStarterCompatible && meta.category !== 'carga_seca') return false;
       return true;
     });
-    const cargoPool = validCargos.length > 0 ? validCargos : chosenLoc.acceptedCargoIds.filter((c) => CARGO_META[c]);
+    const cargoPool =
+      validCargos.length > 0
+        ? validCargos
+        : chosenLoc.acceptedCargoIds.filter(
+            (c) => CARGO_META[c] && (!unlockedCargos || unlockedCargos.has(c)),
+          );
     if (cargoPool.length === 0) return false;
 
     const cargoId = cargoPool[Math.floor(Math.random() * cargoPool.length)];
@@ -384,10 +271,8 @@ export class ContractSystem {
     }
     const totalLoads = minLoads + Math.floor(Math.random() * (maxLoads - minLoads + 1));
 
-    // Dynamic market price fluctuation (-20% to +35%), biased upward when client stock is low!
-    const stockPct = this.stocks.get(chosenLoc.id)?.stockPct ?? 50;
-    const scarcityBias = stockPct < 30 ? 14 : stockPct < 55 ? 4 : -4;
-    const rawDelta = Math.round(-18 + Math.random() * 48 + scarcityBias);
+    // Dynamic market price fluctuation (-20% to +35%)
+    const rawDelta = Math.round(-20 + Math.random() * 55);
     const priceDeltaPct = Math.max(-20, Math.min(35, rawDelta));
     const payMult = 1 + (this.companyLevel - 1) * 0.02;
 
@@ -403,10 +288,11 @@ export class ContractSystem {
           ? 420
           : 180;
     const weightKg = totalLoads * weightPerLoadKg;
-    // Higher, more rewarding per-load payouts with live market price fluctuation applied
+    // Higher, more rewarding per-load payouts with live market price fluctuation + player money skill applied
+    const playerMoneyMult = this.skillBonuses?.playerMoneyMult ?? 1;
     const rewardPerLoadEur = Math.max(
       22,
-      Math.round(meta.basePay * 0.42 * payMult * (1 + priceDeltaPct / 100)),
+      Math.round(meta.basePay * 0.42 * payMult * (1 + priceDeltaPct / 100) * playerMoneyMult),
     );
     const rewardEur = rewardPerLoadEur * totalLoads;
     const baseXp = Math.round(
@@ -684,27 +570,29 @@ export class ContractSystem {
     let baseXp = 16;
     let bonusApplied = false;
 
+    const driverXpRatio = this.skillBonuses?.driverXpRatio ?? 0.15;
     if (idx !== -1) {
       const contract = this.accepted[idx];
-      const st = this.stocks.get(contract.locationId);
       contract.deliveredLoads = Math.min(contract.totalLoads, contract.deliveredLoads + loadsDelivered);
       contract.remainingLoads = Math.max(0, contract.totalLoads - contract.deliveredLoads);
       contract.inTransitLoads = 0;
       contract.tripsCompleted += 1;
 
       if (contract.remainingLoads <= 0) {
-        baseXp = contract.baseXp;
+        baseXp = Math.max(3, Math.round(contract.baseXp * driverXpRatio));
         if (contract.deliveryTimeLeftSec > 0) bonusApplied = true;
         this.accepted.splice(idx, 1);
-        if (st) st.stockPct = 100;
       } else {
         contract.status = 'in_warehouse';
-        baseXp = Math.max(10, Math.round(contract.baseXp * 0.25));
-        if (st) st.stockPct = Math.min(100, st.stockPct + 40);
+        baseXp = Math.max(2, Math.round(contract.baseXp * driverXpRatio * 0.5));
       }
+    } else {
+      baseXp = Math.max(2, Math.round(16 * driverXpRatio));
     }
 
-    const xpGained = bonusApplied ? Math.max(baseXp + 1, Math.round(baseXp * 1.05)) : baseXp;
+    const playerXpMult = this.skillBonuses?.playerXpMult ?? 1;
+    const rawXp = bonusApplied ? Math.max(baseXp + 1, Math.round(baseXp * 1.05)) : baseXp;
+    const xpGained = Math.max(1, Math.round(rawXp * playerXpMult));
     const prevLevel = this.companyLevel;
     this.xp += xpGained;
     while (this.xp >= getXpRequiredForLevel(this.companyLevel)) {
@@ -715,9 +603,10 @@ export class ContractSystem {
     const leveledUp = this.companyLevel > prevLevel;
     const newlyUnlockedNames: string[] = [];
     if (leveledUp) {
-      for (const stock of this.stocks.values()) {
-        if (stock.unlockLevel > prevLevel && stock.unlockLevel <= this.companyLevel) {
-          newlyUnlockedNames.push(stock.name);
+      for (const loc of this.locations) {
+        const unlockLvl = getUnlockLevelForLocation(loc);
+        if (unlockLvl > prevLevel && unlockLvl <= this.companyLevel) {
+          newlyUnlockedNames.push(loc.name);
         }
       }
     }
@@ -734,14 +623,14 @@ export class ContractSystem {
    *   and level-ups are granted!
    */
   public recordDeliveryCompleted(locationId: string): ContractCompletionResult {
-    const st = this.stocks.get(locationId);
+    const locMatch = this.locations.find((l) => l.id === locationId);
 
     let contractCompleted = true;
     let tripCompleted = true;
     let deliveredLoads = 1;
     let remainingLoads = 0;
     let totalLoads = 1;
-    let locationName = st?.name ?? locationId;
+    let locationName = locMatch?.name ?? locationId;
     let baseXp = 18;
     let bonusApplied = false;
     let rewardBonusEur = 0;
@@ -759,10 +648,6 @@ export class ContractSystem {
         totalLoads = contract.totalLoads;
         locationName = contract.locationName;
 
-        if (st) {
-          st.stockPct = Math.min(100, st.stockPct + 45);
-        }
-
         if (contract.remainingLoads <= 0) {
           // Final load of the entire contract delivered!
           contractCompleted = true;
@@ -774,7 +659,6 @@ export class ContractSystem {
           }
           this.accepted.splice(idx, 1);
           this.activeContractId = null;
-          if (st) st.stockPct = 100;
         } else if (contract.inTransitLoads <= 0) {
           // This van trip finished, but more loads remain at Base HQ for the next trip!
           contractCompleted = false;
@@ -790,11 +674,11 @@ export class ContractSystem {
           baseXp = Math.max(6, Math.round(contract.baseXp * 0.08));
         }
       }
-    } else if (st) {
-      st.stockPct = 100;
     }
 
-    const xpGained = bonusApplied ? Math.max(baseXp + 1, Math.round(baseXp * 1.05)) : baseXp;
+    const playerXpMult = this.skillBonuses?.playerXpMult ?? 1;
+    const rawXp = bonusApplied ? Math.max(baseXp + 1, Math.round(baseXp * 1.05)) : baseXp;
+    const xpGained = Math.max(1, Math.round(rawXp * playerXpMult));
     const prevLevel = this.companyLevel;
     this.xp += xpGained;
 
@@ -806,9 +690,10 @@ export class ContractSystem {
     const leveledUp = this.companyLevel > prevLevel;
     const newlyUnlockedNames: string[] = [];
     if (leveledUp) {
-      for (const stock of this.stocks.values()) {
-        if (stock.unlockLevel > prevLevel && stock.unlockLevel <= this.companyLevel) {
-          newlyUnlockedNames.push(stock.name);
+      for (const loc of this.locations) {
+        const unlockLvl = getUnlockLevelForLocation(loc);
+        if (unlockLvl > prevLevel && unlockLvl <= this.companyLevel) {
+          newlyUnlockedNames.push(loc.name);
         }
       }
       if (this.companyLevel > 15) {

@@ -18,6 +18,7 @@ export interface GameLoopDeps {
   refreshContractsAndLevelHud: () => void;
   renderContractsModal: () => void;
   renderDriversModal: () => void;
+  updateFleetMapLiveMarkers: () => void;
   launchContractTrip: (contractId: string, switchToChase: boolean) => boolean;
 }
 
@@ -37,13 +38,18 @@ export function startGameLoop(deps: GameLoopDeps): GameLoopController {
   let lastTime = performance.now();
   let fpsFrameCount = 0;
   let fpsAccumTime = 0;
+  let smoothedFps = 0;
+  let timeUiAccum = 0.5;
   let lastLabelsOpacity = '';
   let lastCompassYaw = '';
   let lastReadoutText = '';
   let lastTimeText = '';
   let lastPinWidth = 0;
   let lastPinVisible = false;
+  let lastPinX = -9999;
+  let lastPinY = -9999;
   let lastDriverPinW = 0;
+  const driverPinLastPos = new Map<string, { x: number; y: number }>();
   let contractUiAccum = 0;
 
   const clearDriverPins = (): void => {
@@ -51,6 +57,7 @@ export function startGameLoop(deps: GameLoopDeps): GameLoopController {
       el.remove();
     }
     driverPinMap.clear();
+    driverPinLastPos.clear();
   };
 
   function animate(now: number): void {
@@ -62,8 +69,10 @@ export function startGameLoop(deps: GameLoopDeps): GameLoopController {
     if (state.showFpsCounter && dom.fpsCounterEl) {
       fpsFrameCount += 1;
       fpsAccumTime += dt;
-      if (fpsAccumTime >= 0.25) {
-        const fps = Math.round(fpsFrameCount / fpsAccumTime);
+      if (fpsAccumTime >= 0.5) {
+        const instantFps = fpsFrameCount / fpsAccumTime;
+        smoothedFps = smoothedFps === 0 ? instantFps : smoothedFps * 0.55 + instantFps * 0.45;
+        const fps = Math.round(smoothedFps);
         dom.fpsCounterEl.textContent = `${fps} FPS`;
         dom.fpsCounterEl.classList.toggle('fps-mid', fps >= 30 && fps < 50);
         dom.fpsCounterEl.classList.toggle('fps-low', fps < 30);
@@ -103,9 +112,12 @@ export function startGameLoop(deps: GameLoopDeps): GameLoopController {
         }
 
         contractUiAccum += dt;
-        if (listChanged || driverRes.changed || contractUiAccum >= 1.0) {
-          contractUiAccum = 0;
+        const modalTick = contractUiAccum >= 1.0;
+        if (modalTick) contractUiAccum = 0;
+        if (listChanged || driverRes.changed) {
           deps.refreshContractsAndLevelHud();
+        }
+        if (listChanged || driverRes.changed || modalTick) {
           if (!dom.contractsModalEl.classList.contains('hidden')) {
             deps.renderContractsModal();
           }
@@ -116,6 +128,9 @@ export function startGameLoop(deps: GameLoopDeps): GameLoopController {
           ) {
             deps.renderDriversModal();
           }
+          if (dom.fleetMapModalEl && !dom.fleetMapModalEl.classList.contains('hidden')) {
+            deps.updateFleetMapLiveMarkers();
+          }
         }
       }
 
@@ -125,28 +140,31 @@ export function startGameLoop(deps: GameLoopDeps): GameLoopController {
         if (state.devAutoCooldown <= 0) {
           if (state.isWaitingLoadAtBase) {
             const vehicle = world.deliverySystem.getActiveVehicle();
-            let readyContract = world.contractSystem
-              .getAcceptedContracts()
-              .find(
-                (c) =>
-                  c.status === 'in_warehouse' &&
-                  c.remainingLoads > 0 &&
-                  canVehicleCarry(vehicle, c.cargoCategory),
-              );
-            if (!readyContract) {
+            const accepted = world.contractSystem.getAcceptedContracts();
+            let readyContract = accepted.find(
+              (c) =>
+                c.status === 'in_warehouse' &&
+                c.remainingLoads > 0 &&
+                canVehicleCarry(vehicle, c.cargoCategory),
+            );
+            // Only accept 1 new contract when the warehouse is completely empty (never hoard!)
+            if (!readyContract && accepted.length === 0) {
               const compatibleOffer = world.contractSystem
                 .getOffers()
                 .find((o) => canVehicleCarry(vehicle, o.cargoCategory));
               if (compatibleOffer) {
-                world.contractSystem.acceptOffer(compatibleOffer.id);
-                readyContract = world.contractSystem
-                  .getAcceptedContracts()
-                  .find(
-                    (c) =>
-                      c.status === 'in_warehouse' &&
-                      c.remainingLoads > 0 &&
-                      canVehicleCarry(vehicle, c.cargoCategory),
-                  );
+                const res = world.contractSystem.acceptOffer(compatibleOffer.id);
+                state.devAutoCooldown = 0.6;
+                if (res.ok) {
+                  readyContract = world.contractSystem
+                    .getAcceptedContracts()
+                    .find(
+                      (c) =>
+                        c.status === 'in_warehouse' &&
+                        c.remainingLoads > 0 &&
+                        canVehicleCarry(vehicle, c.cargoCategory),
+                    );
+                }
               }
             }
             if (readyContract && deps.launchContractTrip(readyContract.id, false)) {
@@ -167,12 +185,16 @@ export function startGameLoop(deps: GameLoopDeps): GameLoopController {
     world.streetLampSystem?.update(camera.position, nightFactor);
     world.deliverySystem?.setHeadlightsFactor(nightFactor);
     if (dom.btnDevTime) {
-      const snap = skyDayNight.getSnapshot();
-      const nextTimeText = `${snap.phaseIcon} ${snap.timeLabel}`;
-      if (nextTimeText !== lastTimeText) {
-        dom.btnDevTime.textContent = nextTimeText;
-        dom.btnDevTime.title = `${snap.phaseName} (${snap.timeLabel}) — Clique para alternar horário`;
-        lastTimeText = nextTimeText;
+      timeUiAccum += dt;
+      if (timeUiAccum >= 0.5) {
+        timeUiAccum = 0;
+        const snap = skyDayNight.getSnapshot();
+        const nextTimeText = `${snap.phaseIcon} ${snap.timeLabel}`;
+        if (nextTimeText !== lastTimeText) {
+          dom.btnDevTime.textContent = nextTimeText;
+          dom.btnDevTime.title = `${snap.phaseName} (${snap.timeLabel}) — Clique para alternar horário`;
+          lastTimeText = nextTimeText;
+        }
       }
     }
 
@@ -210,12 +232,16 @@ export function startGameLoop(deps: GameLoopDeps): GameLoopController {
         const sy = (-gpsPinProjectVec.y * 0.5 + 0.5) * window.innerHeight;
         const distFactor = THREE.MathUtils.clamp((camDist - 35) / 1800, 0, 1);
         const pinWidth = Math.round(38 + distFactor * 34);
-        const bobPx = Math.sin(now * 0.0045) * 4;
         if (pinWidth !== lastPinWidth) {
           dom.vehicleGpsPinEl.style.width = `${pinWidth}px`;
           lastPinWidth = pinWidth;
         }
-        dom.vehicleGpsPinEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${(sy - 8 + bobPx).toFixed(1)}px, 0) translate(-50%, -100%)`;
+        const pinY = sy - 8;
+        if (Math.abs(sx - lastPinX) > 0.4 || Math.abs(pinY - lastPinY) > 0.4) {
+          dom.vehicleGpsPinEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${pinY.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          lastPinX = sx;
+          lastPinY = pinY;
+        }
         if (!lastPinVisible) {
           dom.vehicleGpsPinEl.classList.remove('hidden');
           lastPinVisible = true;
@@ -264,10 +290,18 @@ export function startGameLoop(deps: GameLoopDeps): GameLoopController {
         gpsPinProjectVec.y <= 1.08;
       if (inFront) {
         const sx = (gpsPinProjectVec.x * 0.5 + 0.5) * window.innerWidth;
-        const sy = (-gpsPinProjectVec.y * 0.5 + 0.5) * window.innerHeight;
-        const bobPx = Math.sin(now * 0.0045 + dm.id.length) * 3.5;
+        const sy = (-gpsPinProjectVec.y * 0.5 + 0.5) * window.innerHeight - 8;
         if (widthChanged) imgEl.style.width = `${driverPinW}px`;
-        imgEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${(sy - 8 + bobPx).toFixed(1)}px, 0) translate(-50%, -100%)`;
+        let prev = driverPinLastPos.get(dm.id);
+        if (!prev) {
+          prev = { x: -9999, y: -9999 };
+          driverPinLastPos.set(dm.id, prev);
+        }
+        if (Math.abs(sx - prev.x) > 0.4 || Math.abs(sy - prev.y) > 0.4) {
+          imgEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          prev.x = sx;
+          prev.y = sy;
+        }
         imgEl.classList.remove('hidden');
       } else {
         imgEl.classList.add('hidden');

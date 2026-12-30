@@ -4,6 +4,7 @@ import {
   getVehicleSpecById,
   type FleetVehicleSpec,
 } from '../types/logistics.ts';
+import type { SkillBonusesSnapshot } from '../types/skills.ts';
 import type { RegionMapData } from '../types/map.ts';
 import type { ContractSystem } from './ContractSystem.ts';
 import type { DeliveryLocation } from './DeliverySystem.ts';
@@ -185,8 +186,15 @@ export class DriverSystem {
   private locations: DeliveryLocation[] = [];
   private garages: PlacedGarage[] = [];
   private accentColorHex = '#2563eb';
+  private skillBonuses: SkillBonusesSnapshot | null = null;
   private readonly visuals = new Map<string, ActiveDriverVisual>();
   private readonly idlePosCache = new Map<string, THREE.Vector3>();
+  private readonly gpsMarkersCache: DriverGpsMarker[] = [];
+  private readonly gpsMarkerById = new Map<string, DriverGpsMarker>();
+  private readonly reusableUpdateResult: {
+    changed: boolean;
+    completedEvents: DriverTripCompletedEvent[];
+  } = { changed: false, completedEvents: [] };
 
   constructor() {
     this.group.name = 'HiredDriverVehicles';
@@ -204,6 +212,10 @@ export class DriverSystem {
 
   public setAccentColor(colorHex: string): void {
     this.accentColorHex = colorHex;
+  }
+
+  public setSkillBonuses(bonuses: SkillBonusesSnapshot): void {
+    this.skillBonuses = bonuses;
   }
 
   private getHomeWorldPos(garageId: string): [number, number] {
@@ -284,16 +296,14 @@ export class DriverSystem {
   }
 
   public getGpsMarkers(): DriverGpsMarker[] {
-    const out: DriverGpsMarker[] = [];
-    for (const drv of this.hired) {
+    const out = this.gpsMarkersCache;
+    out.length = 0;
+    for (let i = 0; i < this.hired.length; i++) {
+      const drv = this.hired[i];
       const vis = this.visuals.get(drv.id);
+      let pos: THREE.Vector3;
       if (vis) {
-        out.push({
-          id: drv.id,
-          name: drv.name,
-          position: vis.currentPos,
-          working: drv.status === 'working',
-        });
+        pos = vis.currentPos;
       } else {
         const [hx, hz] = this.getHomeWorldPos(drv.garageId);
         let cached = this.idlePosCache.get(drv.id);
@@ -303,13 +313,18 @@ export class DriverSystem {
         } else {
           cached.set(hx, 0.3, hz);
         }
-        out.push({
-          id: drv.id,
-          name: drv.name,
-          position: cached,
-          working: drv.status === 'working',
-        });
+        pos = cached;
       }
+
+      let marker = this.gpsMarkerById.get(drv.id);
+      if (!marker) {
+        marker = { id: drv.id, name: drv.name, position: pos, working: drv.status === 'working' };
+        this.gpsMarkerById.set(drv.id, marker);
+      } else {
+        marker.position = pos;
+        marker.working = drv.status === 'working';
+      }
+      out.push(marker);
     }
     return out;
   }
@@ -322,6 +337,8 @@ export class DriverSystem {
     }
     this.visuals.clear();
     this.idlePosCache.clear();
+    this.gpsMarkerById.clear();
+    this.gpsMarkersCache.length = 0;
   }
 
   public getHiredDrivers(): HiredDriver[] {
@@ -377,8 +394,11 @@ export class DriverSystem {
     ownedVehicleIds: string[],
   ): { changed: boolean; completedEvents: DriverTripCompletedEvent[] } {
     const dt = Math.min(simDt, 2.5);
+    const result = this.reusableUpdateResult;
+    result.changed = false;
+    result.completedEvents.length = 0;
+    const completedEvents = result.completedEvents;
     let changed = false;
-    const completedEvents: DriverTripCompletedEvent[] = [];
 
     for (const drv of this.hired) {
       const specId = ownedVehicleIds[drv.vehicleIndex] ?? drv.vehicleSpecId;
@@ -397,9 +417,10 @@ export class DriverSystem {
         if (ready) {
           const claim = contractSystem.claimLoadsForDriver(ready.id, vehicle);
           if (claim.ok && claim.loadsClaimed && claim.grossRewardEur) {
+            const driverMoneyMult = this.skillBonuses?.driverMoneyMult ?? 1;
             const netRewardEur = Math.max(
               1,
-              Math.round(claim.grossRewardEur * (1 - drv.commissionPct / 100)),
+              Math.round(claim.grossRewardEur * (1 - drv.commissionPct / 100) * driverMoneyMult),
             );
             // Faster slightly with higher driver experience/rating
             const baseTripSec = 24 + claim.loadsClaimed * 5;
@@ -494,6 +515,7 @@ export class DriverSystem {
       }
     }
 
-    return { changed, completedEvents };
+    result.changed = changed;
+    return result;
   }
 }

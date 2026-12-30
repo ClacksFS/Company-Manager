@@ -21,15 +21,18 @@ Jogo web 3D de gestão logística ambientado em **La Albuera (Badajoz, Espanha)*
 - [src/ui/mainMenu.ts](file:///d:/Company%20manager/src/ui/mainMenu.ts) — Menu Principal 3D, gerenciamento dos 3 slots de save, criação de transportadora (nome + cor da frota) e configurações.
 - [src/ui/shopModal.ts](file:///d:/Company%20manager/src/ui/shopModal.ts) — Concessionária (compra de múltiplas unidades do mesmo modelo), frota própria e painel de evolução da Sede (Nv. 1–9).
 - [src/ui/cargoModal.ts](file:///d:/Company%20manager/src/ui/cargoModal.ts) — Carregamento da doca da Sede vinculado exclusivamente aos contratos aceitos no Armazém + `launchContractTrip()`.
-- [src/ui/contractsModal.ts](file:///d:/Company%20manager/src/ui/contractsModal.ts) — Central de Contratos (Ofertas com flutuação de preço, Armazém da Sede, Estoques locais) e diálogo de visita presencial ao Supermercado do Legit.
-- [src/ui/fleetMapModal.ts](file:///d:/Company%20manager/src/ui/fleetMapModal.ts) — Central de Frota: mapa tático 2D em `<canvas>`, pins clicáveis de Sede/Garagens/Veículo e gaveta lateral direita com vagas e fotos reais dos veículos.
-- [src/ui/garageModals.ts](file:///d:/Company%20manager/src/ui/garageModals.ts) — Modal dedicado **Upgrades & Garagens** (compra, tamanho, +1 vaga e nível de vaga) e modal de escolha de garagem ao comprar veículo.
+- [src/ui/contractsModal.ts](file:///d:/Company%20manager/src/ui/contractsModal.ts) — Central de Contratos (Ofertas com flutuação de preço, Armazém da Sede) e diálogo de visita presencial ao Supermercado do Legit.
+- [src/ui/fleetMapModal.ts](file:///d:/Company%20manager/src/ui/fleetMapModal.ts) — Mapa da Frota em largura total com canvas 2D e submenus flutuantes ao passar o mouse em cada pin (Visitar / Gerenciar).
+- [src/ui/garageModals.ts](file:///d:/Company%20manager/src/ui/garageModals.ts) — Modal **Gerenciamento de Garagens** em 2 colunas (lista numerada, vagas com fotos/motoristas, upgrades inline) e escolha de garagem na compra.
+- [src/ui/baseUpgradeModal.ts](file:///d:/Company%20manager/src/ui/baseUpgradeModal.ts) — Modal dedicado **Evolução da Sede (Nv. 1–9)** no mesmo padrão visual em 2 colunas.
+- [src/ui/contactsModal.ts](file:///d:/Company%20manager/src/ui/contactsModal.ts) — Modal dedicado **Contatos** (acessado via **Empresa → Contatos**) no mesmo padrão em 2 colunas para gerenciar parceiros e agendar visitas presenciais.
+- [src/ui/skillTreeModal.ts](file:///d:/Company%20manager/src/ui/skillTreeModal.ts) — Modal modular **Árvore de Habilidades** (acessado via **Empresa → Habilidades** ou tecla `H`), com 1 ponto por nível, bônus de +0,5% em dinheiro/XP (jogador e funcionários), base reservada para talentos futuros e linha extensa com os 27 tipos de carga do jogo.
 - [src/ui/driversModal.ts](file:///d:/Company%20manager/src/ui/driversModal.ts) — Agência de Motoristas em 3 passos (Recrutar → Garagem → Veículo) + aba Minha Equipe.
 
 ### Mundo 3D e Simulação (`src/world/`)
 - [src/world/mapLoader.ts](file:///d:/Company%20manager/src/world/mapLoader.ts) — Carrega `/maps/manifest.json` e regiões e instancia todos os sistemas 3D.
 - [src/world/DeliverySystem.ts](file:///d:/Company%20manager/src/world/DeliverySystem.ts) — Navegação A* do veículo ativo, paradas múltiplas, faróis noturnos, frota estacionada na Sede e LOD de empresas/fazendas.
-- [src/world/ContractSystem.ts](file:///d:/Company%20manager/src/world/ContractSystem.ts) + [src/world/ContractConfig.ts](file:///d:/Company%20manager/src/world/ContractConfig.ts) — Contratos dinâmicos, níveis infinitos/XP, estoques individuais das empresas, missões especiais (10–15 min) e bônus de 5% XP.
+- [src/world/ContractSystem.ts](file:///d:/Company%20manager/src/world/ContractSystem.ts) + [src/world/ContractConfig.ts](file:///d:/Company%20manager/src/world/ContractConfig.ts) — Contratos dinâmicos, níveis infinitos/XP, missões especiais (10–15 min) e bônus de 5% XP.
 - [src/world/DriverSystem.ts](file:///d:/Company%20manager/src/world/DriverSystem.ts) — Motoristas contratados dirigindo vans 3D pelas ruas A* com comissão deduzida automaticamente e pins GPS azuis.
 - [src/world/GarageSystem.ts](file:///d:/Company%20manager/src/world/GarageSystem.ts) — 5 garagens compráveis em La Albuera com pátio 3D, placa e veículos estacionados nas vagas.
 - [src/world/buildings/](file:///d:/Company%20manager/src/world/buildings/shared.ts) (`shared.ts`, `houseAndMarketModels.ts`, `farmModels.ts`, `companyModels.ts`, `baseHqModel.ts`, re-exportados em [DetailedBuildingModels.ts](file:///d:/Company%20manager/src/world/DetailedBuildingModels.ts)) — Modelos 3D detalhados de Sede, empresas, supermercados, casas e fazendas.
@@ -38,10 +41,11 @@ Jogo web 3D de gestão logística ambientado em **La Albuera (Badajoz, Espanha)*
 - Demais sistemas: `CameraController.ts`, `LabelManager.ts`, `SkyDayNightSystem.ts`, `StreetLampSystem.ts`, `PedestrianSystem.ts`, `TrafficTester.ts`, `TownHousesBuilder.ts`, `LanduseBuilder.ts`, `RoadNetworkBuilder.ts`, `RoadPathfinder.ts`, `BuildingPlacement.ts`, `TerrainTextureFactory.ts`, `VehicleModelFactory.ts`, `TutorialManager.ts`.
 
 ### Tipos, Utilitários e Estilos
-- [src/types/logistics.ts](file:///d:/Company%20manager/src/types/logistics.ts) & [src/types/map.ts](file:///d:/Company%20manager/src/types/map.ts) — Tipos e catálogos de veículos, implementos, Sede, garagens e mapa OSM.
+- [src/types/logistics.ts](file:///d:/Company%20manager/src/types/logistics.ts), [src/types/skills.ts](file:///d:/Company%20manager/src/types/skills.ts) & [src/types/map.ts](file:///d:/Company%20manager/src/types/map.ts) — Tipos e catálogos de veículos, implementos, Sede, garagens, árvore de habilidades (4 linhas + 27 licenças de cargas) e mapa OSM.
 - [src/utils/vehicleSilhouette.ts](file:///d:/Company%20manager/src/utils/vehicleSilhouette.ts) — SVGs e formatadores puros de UI.
+- [src/utils/musicPlayer.ts](file:///d:/Company%20manager/src/utils/musicPlayer.ts) — Controlador de trilha sonora em loop gapless via Web Audio API (`/audio/bg-music.mp3`), cortando silêncio inicial/final, volume padrão 10%, persistência em `localStorage` e desbloqueio no primeiro gesto.
 - [src/utils/disposeThree.ts](file:///d:/Company%20manager/src/utils/disposeThree.ts) — Limpeza recursiva de memória GPU (`geometry`/`material`/`texture`) respeitando recursos compartilhados (`userData.shared`).
-- [src/style.css](file:///d:/Company%20manager/src/style.css) — Importa os 6 módulos CSS em `src/styles/`.
+- [src/style.css](file:///d:/Company%20manager/src/style.css) — Importa os 9 módulos CSS em `src/styles/` (incluindo `hud-dock.css`, `garage-manager.css` e `skill-tree.css`).
 
 ---
 

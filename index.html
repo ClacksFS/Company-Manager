@@ -61,6 +61,31 @@
         <div class="menu-panel hidden" id="menu-settings-view">
           <span class="menu-kicker">CONFIGURAÇÕES</span>
           <h2 class="menu-view-title">Preferências</h2>
+          <div class="settings-audio-box">
+            <div class="settings-audio-head">
+              <label for="setting-music-volume">🎵 Volume da música</label>
+              <div class="settings-audio-meta">
+                <span class="settings-volume-value" id="setting-music-volume-value">10%</span>
+                <button
+                  type="button"
+                  class="settings-mute-btn"
+                  id="btn-setting-music-mute"
+                  title="Silenciar ou ativar música"
+                >
+                  🔊
+                </button>
+              </div>
+            </div>
+            <input
+              type="range"
+              id="setting-music-volume"
+              class="settings-volume-slider"
+              min="0"
+              max="100"
+              step="1"
+              value="10"
+            />
+          </div>
           <label class="toggle-row">
             <span>Exibir grade de planejamento no mapa (Tecla G)</span>
             <input type="checkbox" id="setting-grid-toggle" />
@@ -69,9 +94,13 @@
             <strong>Controles rápidos</strong>
             <p>• <b>Arrastar Esq. / WASD:</b> Mover mapa</p>
             <p>• <b>Scroll:</b> Zoom • <b>Botão do Scroll / Dir.:</b> Inclinar e girar</p>
+            <p>• <b>T / M / H / L:</b> Contratos / Mapa / Habilidades / Loja</p>
             <p>• <b>1 / 2 / 3 (ou C):</b> Mapa / Seguir Van / Câmera Interna</p>
             <p>• <b>[ / ]:</b> Velocidade DEV (1x a 50x)</p>
           </div>
+          <button class="menu-btn menu-btn-secondary" id="btn-replay-tutorial" style="margin-bottom: 10px;">
+            🎓 Rever Tutorial do Mentor
+          </button>
           <button class="menu-btn menu-btn-ghost" id="btn-back-from-settings">Voltar</button>
         </div>
       </div>
@@ -214,94 +243,174 @@
         </div>
       </div>
 
-      <!-- Contracts & City Demand Modal (Offers with short timer, HQ Warehouse with generous timer, City Stocks) -->
+      <!-- Contracts & HQ Warehouse Modal (ETS2-inspired layout matching Garage Manager) -->
       <div class="shop-modal-backdrop hidden" id="contracts-modal" role="dialog" aria-modal="true">
-        <div class="shop-modal contracts-modal">
-          <div class="shop-modal-header">
-            <div>
-              <span class="menu-kicker" id="contracts-kicker">CENTRAL DE CONTRATOS • LA ALBUERA</span>
-              <h2 id="contracts-title">Pedidos das Empresas</h2>
-              <p id="contracts-subtitle">Aceite contratos antes que expirem e entregue dentro do prazo para ganhar +5% de XP bônus.</p>
+        <div class="shop-modal garage-mgr-modal contracts-modal">
+          <div class="garage-mgr-topbar">
+            <button type="button" class="garage-mgr-back-btn" id="btn-contracts-back">‹ Voltar</button>
+            <div class="garage-mgr-title-tab">
+              <h2 id="contracts-title">CENTRAL DE CONTRATOS</h2>
             </div>
-            <div class="shop-header-right">
-              <div class="shop-balance" id="contracts-warehouse-pill">📦 Armazém: 0/5</div>
+            <div class="garage-mgr-stats-bar">
+              <span class="gm-stat">Saldo: <strong class="gm-stat-money" id="contracts-balance">€ 0</strong></span>
+              <span class="gm-stat"><strong id="contracts-warehouse-pill">📦 Armazém: 0/5</strong></span>
               <button class="shop-close-btn" id="btn-close-contracts" title="Fechar contratos (Esc)">✕</button>
             </div>
           </div>
 
-          <div class="shop-tabs" role="tablist">
-            <button class="shop-tab contracts-tab active" data-contracts-tab="offers" id="tab-contracts-offers">📥 Ofertas (0)</button>
-            <button class="shop-tab contracts-tab" data-contracts-tab="warehouse" id="tab-contracts-warehouse">📦 Armazém da Sede (0)</button>
-            <button class="shop-tab contracts-tab" data-contracts-tab="stocks" id="tab-contracts-stocks">🏪 Estoque da Cidade</button>
-          </div>
+          <div class="contracts-mgr-body">
+            <div class="shop-tabs" role="tablist">
+              <button class="shop-tab contracts-tab active" data-contracts-tab="offers" id="tab-contracts-offers">📥 Ofertas (0)</button>
+              <button class="shop-tab contracts-tab" data-contracts-tab="warehouse" id="tab-contracts-warehouse">📦 Armazém da Sede (0)</button>
+            </div>
 
-          <div class="shop-alert-box hidden" id="contracts-alert-box" role="alert"></div>
-          <div class="contracts-visit-bar">
-            <span>🛒 <b>Supermercado do Legit:</b> dirija até a loja para verificar se há contratos raros presenciais.</span>
-            <button type="button" class="contract-btn special" id="btn-visit-legit">🚗 Visitar Supermercado do Legit</button>
+            <div class="shop-alert-box hidden" id="contracts-alert-box" role="alert"></div>
+            <div class="contracts-list" id="contracts-list"></div>
           </div>
-          <div class="contracts-list" id="contracts-list"></div>
         </div>
       </div>
 
-      <!-- Large Fleet & Garages Strategic Map Modal (Central de Frota) -->
+      <!-- Full-Width Tactical Fleet & Garages Map Modal (ETS2-inspired layout with hover popovers on pins) -->
       <div class="shop-modal-backdrop hidden" id="fleet-map-modal" role="dialog" aria-modal="true">
-        <div class="shop-modal fleet-map-modal">
-          <div class="shop-modal-header">
-            <div>
-              <span class="menu-kicker">GERENCIAMENTO DA TRANSPORTADORA • LA ALBUERA</span>
-              <h2>Central de Frota & Garagens</h2>
-              <p>Clique na Sede ou em qualquer uma das 5 garagens no mapa para ver opções, gerenciar vagas ou visitar com a câmera.</p>
+        <div class="shop-modal garage-mgr-modal fleet-map-modal">
+          <div class="garage-mgr-topbar">
+            <button type="button" class="garage-mgr-back-btn" id="btn-fleet-map-back">‹ Voltar</button>
+            <div class="garage-mgr-title-tab">
+              <h2>MAPA DA FROTA</h2>
             </div>
-            <div class="shop-header-right">
-              <div class="shop-balance" id="fleet-map-summary">🚐 0 veículos • 🏠 0/5 garagens</div>
-              <button type="button" class="contract-btn" id="btn-open-drivers-from-fleet" title="Abrir Agência de Motoristas e Equipe">👥 Motoristas</button>
-              <button type="button" class="contract-btn special" id="btn-open-garage-upgrades-all" title="Abrir tela dedicada de compra e upgrades de garagens">🔧 Upgrades de Garagens</button>
-              <button class="shop-close-btn" id="btn-close-fleet-map" title="Fechar Central de Frota (Esc)">✕</button>
+            <div class="garage-mgr-stats-bar">
+              <span class="gm-stat"><strong id="fleet-map-summary">🚐 0 veículos • 🏠 0/5 garagens</strong></span>
+              <button type="button" class="garage-mgr-back-btn" id="btn-open-drivers-from-fleet" title="Abrir Agência de Motoristas e Equipe">👥 Motoristas</button>
+              <button type="button" class="garage-mgr-back-btn" id="btn-open-garage-upgrades-all" title="Abrir Gerenciamento de Garagens">🏠 Garagens</button>
+              <button class="shop-close-btn" id="btn-close-fleet-map" title="Fechar Mapa da Frota (Esc)">✕</button>
             </div>
           </div>
 
-          <div class="fleet-map-layout">
-            <div class="fleet-map-stage">
-              <canvas id="fleet-map-canvas" width="760" height="520"></canvas>
+          <div class="fleet-map-full-body">
+            <div class="fleet-map-stage fleet-map-stage-full">
+              <canvas id="fleet-map-canvas" width="1080" height="580"></canvas>
               <div class="fleet-map-pins" id="fleet-map-pins"></div>
               <div class="fleet-map-legend">
                 <span><i class="leg-dot base"></i> Sede</span>
                 <span><i class="leg-dot owned"></i> Garagem própria</span>
                 <span><i class="leg-dot buyable"></i> Garagem à venda</span>
-                <span><i class="leg-dot van"></i> Veículo ativo</span>
+                <span><i class="leg-dot van"></i> Você</span>
+                <span><i class="leg-dot driver"></i> Motoristas</span>
               </div>
             </div>
-
-            <aside class="fleet-map-sidebar">
-              <div class="fleet-inspector-card" id="fleet-inspector-card">
-                <span class="menu-kicker">SELECIONE UM PONTO NO MAPA</span>
-                <h3>Sede & Garagens</h3>
-                <p>Clique em um marcador no mapa ao lado para expandir todas as vagas e os veículos estacionados.</p>
-              </div>
-              <div class="fleet-bays-drawer" id="fleet-bays-drawer"></div>
-              <div class="fleet-points-list" id="fleet-points-list"></div>
-            </aside>
           </div>
         </div>
       </div>
 
-      <!-- Dedicated Garage Purchase & Upgrades Modal (opened from Central de Frota, NOT inside Shop) -->
+      <!-- Dedicated Garage Manager Modal (ETS2-inspired 2-column layout matching reference mockup) -->
       <div class="shop-modal-backdrop hidden" id="garage-upgrade-modal" role="dialog" aria-modal="true">
-        <div class="shop-modal">
-          <div class="shop-modal-header">
-            <div>
-              <span class="menu-kicker">CENTRAL DE FROTA • INFRAESTRUTURA</span>
-              <h2 id="garage-upg-title">Upgrades & Garagens</h2>
-              <p id="garage-upg-subtitle">Compre novas garagens em La Albuera e evolua individualmente o tamanho, a quantidade de vagas e o nível das vagas.</p>
+        <div class="shop-modal garage-mgr-modal">
+          <div class="garage-mgr-topbar">
+            <button type="button" class="garage-mgr-back-btn" id="btn-back-to-fleet-map">‹ Voltar</button>
+            <div class="garage-mgr-title-tab">
+              <h2 id="garage-upg-title">GERENCIAMENTO DE GARAGENS</h2>
             </div>
-            <div class="shop-header-right">
-              <div class="shop-balance" id="garage-upg-balance">€ 0</div>
-              <button type="button" class="contract-btn" id="btn-back-to-fleet-map">← Mapa da Frota</button>
+            <div class="garage-mgr-stats-bar">
+              <span class="gm-stat">Saldo: <strong class="gm-stat-money" id="garage-upg-balance">€ 0</strong></span>
+              <span class="gm-stat">Frota: <strong id="garage-upg-fleet-stat">0/0</strong></span>
+              <span class="gm-stat">Motoristas: <strong id="garage-upg-drivers-stat">0</strong></span>
+              <span class="gm-stat">Garagens: <strong id="garage-upg-count-stat">1/6</strong></span>
               <button class="shop-close-btn" id="btn-close-garage-upg" title="Fechar (Esc)">✕</button>
             </div>
           </div>
-          <div class="shop-grid" id="garage-upg-grid"></div>
+
+          <div class="garage-mgr-body">
+            <aside class="garage-mgr-sidebar">
+              <div class="garage-mgr-section-label">LISTA DE GARAGENS</div>
+              <div class="garage-mgr-list" id="garage-mgr-list"></div>
+            </aside>
+            <section class="garage-mgr-main">
+              <div class="garage-mgr-section-label">Informações da Garagem</div>
+              <div class="garage-mgr-detail" id="garage-upg-grid"></div>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dedicated Base HQ Evolution Modal (ETS2-inspired 2-column layout matching Garage Manager) -->
+      <div class="shop-modal-backdrop hidden" id="base-upgrade-modal" role="dialog" aria-modal="true">
+        <div class="shop-modal garage-mgr-modal">
+          <div class="garage-mgr-topbar">
+            <button type="button" class="garage-mgr-back-btn" id="btn-base-modal-back">‹ Garagens</button>
+            <div class="garage-mgr-title-tab">
+              <h2>EVOLUÇÃO DA SEDE</h2>
+            </div>
+            <div class="garage-mgr-stats-bar">
+              <span class="gm-stat">Saldo: <strong class="gm-stat-money" id="base-modal-balance">€ 0</strong></span>
+              <span class="gm-stat">Nível: <strong id="base-modal-level-stat">1/9</strong></span>
+              <span class="gm-stat">Vagas Sede: <strong id="base-modal-slots-stat">0/1</strong></span>
+              <span class="gm-stat">Armazém: <strong id="base-modal-wh-stat">0/5</strong></span>
+              <button class="shop-close-btn" id="btn-close-base-modal" title="Fechar (Esc)">✕</button>
+            </div>
+          </div>
+
+          <div class="garage-mgr-body">
+            <aside class="garage-mgr-sidebar">
+              <div class="garage-mgr-section-label">NÍVEIS DA SEDE (1 A 9)</div>
+              <div class="garage-mgr-list" id="base-modal-levels-list"></div>
+            </aside>
+            <section class="garage-mgr-main">
+              <div class="garage-mgr-section-label">Detalhes & Capacidade da Sede</div>
+              <div class="garage-mgr-detail" id="base-modal-detail"></div>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dedicated Contacts Modal (ETS2-inspired 2-column layout matching Garage Manager) -->
+      <div class="shop-modal-backdrop hidden" id="contacts-modal" role="dialog" aria-modal="true">
+        <div class="shop-modal garage-mgr-modal">
+          <div class="garage-mgr-topbar">
+            <button type="button" class="garage-mgr-back-btn" id="btn-contacts-modal-back">‹ Voltar</button>
+            <div class="garage-mgr-title-tab">
+              <h2>CONTATOS</h2>
+            </div>
+            <div class="garage-mgr-stats-bar">
+              <span class="gm-stat">Parceiros: <strong id="contacts-count-stat">1</strong></span>
+              <span class="gm-stat">Agenda: <strong class="gm-stat-money" id="contacts-sched-stat">Livre</strong></span>
+              <button class="shop-close-btn" id="btn-close-contacts-modal" title="Fechar (Esc)">✕</button>
+            </div>
+          </div>
+
+          <div class="garage-mgr-body">
+            <aside class="garage-mgr-sidebar">
+              <div class="garage-mgr-section-label">LISTA DE CONTATOS</div>
+              <div class="garage-mgr-list" id="contacts-modal-list"></div>
+            </aside>
+            <section class="garage-mgr-main">
+              <div class="garage-mgr-section-label">Informações do Contato</div>
+              <div class="garage-mgr-detail" id="contacts-modal-detail"></div>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modular Skill Tree Modal (ETS2 2-column dark slate/amber standard) -->
+      <div class="shop-modal-backdrop hidden" id="skill-tree-modal" role="dialog" aria-modal="true">
+        <div class="sk-modal">
+          <div class="garage-mgr-topbar">
+            <button type="button" class="gm-back-btn" id="btn-skill-tree-back">← Voltar</button>
+            <div class="gm-topbar-center">
+              <span class="gm-topbar-icon">🌳</span>
+              <h2>ÁRVORE DE HABILIDADES</h2>
+            </div>
+            <div class="gm-topbar-stats">
+              <span class="gm-stat"><strong id="skill-tree-level-stat">⭐ Nv. 1</strong></span>
+              <span class="gm-stat"><strong class="gm-stat-money" id="skill-tree-points-stat">✨ 1 ponto disponível</strong></span>
+              <span class="gm-stat"><strong id="skill-tree-cargos-stat">📦 Cargas: 2/27</strong></span>
+              <button class="shop-close-btn" id="btn-close-skill-tree" title="Fechar (Esc)">✕</button>
+            </div>
+          </div>
+
+          <div class="sk-body">
+            <div class="sk-tree-pane" id="skill-tree-canvas"></div>
+            <aside class="sk-inspector" id="skill-tree-inspector"></aside>
+          </div>
         </div>
       </div>
 
@@ -392,14 +501,26 @@
               <span class="wallet-money" id="wallet-money">€ 0</span>
               <span class="wallet-deliveries" id="wallet-deliveries">0 entregas</span>
             </div>
-            <button class="hud-contracts-btn" id="btn-open-contracts" title="Abrir tabela de Contratos & Estoque (Tecla T)">📋 Contratos (0)</button>
-            <button class="hud-fleet-btn" id="btn-open-fleet-map" title="Abrir Central de Frota & Mapa das Garagens (Tecla M)">🗺️ Frota</button>
-            <button class="hud-shop-btn" id="btn-open-shop" title="Abrir Loja de Equipamentos (Tecla L)">🏪 Loja</button>
-            <button class="hud-base-btn" id="btn-open-base-upgrade" title="Evoluir Sede e Vagas">🏢 Nv. 1</button>
-            <button class="hud-menu-btn" id="btn-open-menu" title="Voltar ao Menu Principal">☰</button>
           </div>
           <div class="route-pill" id="route-status">Parado na Sede — aguardando carregamento</div>
         </header>
+
+        <!-- DEV Bar moved cleanly to top-center -->
+        <div class="hud-top-center">
+          <div class="speed-switcher" role="group" aria-label="Multiplicador de velocidade (Dev)" title="Velocidade da simulação (Teclas [ e ])">
+            <span class="speed-tag">DEV</span>
+            <button class="speed-btn active" data-speed="1">1x</button>
+            <button class="speed-btn" data-speed="2">2x</button>
+            <button class="speed-btn" data-speed="5">5x</button>
+            <button class="speed-btn" data-speed="10">10x</button>
+            <button class="speed-btn" data-speed="25">25x</button>
+            <button class="speed-btn" data-speed="50">50x</button>
+            <button class="speed-btn dev-money-btn" id="btn-dev-money" title="Adicionar € 10.000 para testes">+€10k</button>
+            <button class="speed-btn" id="btn-dev-time" title="Alternar horário (Amanhecer / Dia / Entardecer / Noite)">☀️ 09:30</button>
+            <button class="speed-btn" id="btn-dev-auto" title="Modo automático DEV: carrega e entrega sozinho em loop">🤖 Auto</button>
+            <button class="speed-btn active" id="btn-dev-fps" title="Ativar/desativar contador de FPS na tela">FPS</button>
+          </div>
+        </div>
 
         <aside class="hud-top-right">
           <div class="hud-top-right-controls">
@@ -412,11 +533,29 @@
               <span class="compass-needle" id="compass-needle">N</span>
             </div>
             <div class="zoom-readout" id="camera-readout">Alt: — m • Incl: —°</div>
-            <div class="fps-counter hidden" id="fps-counter">60 FPS</div>
+            <div class="fps-counter" id="fps-counter">60 FPS</div>
+          </div>
+
+          <!-- Player Personal Task Queue Panel (Current + Scheduled Next Action) -->
+          <div class="hud-task-panel" id="hud-task-panel" aria-live="polite">
+            <div class="hud-task-header">MINHAS TAREFAS</div>
+            <div class="hud-task-item current">
+              <span class="hud-task-tag">ATUAL</span>
+              <strong id="hud-task-current-title">Na Sede</strong>
+              <small id="hud-task-current-sub">Aguardando carregamento</small>
+            </div>
+            <div class="hud-task-item next hidden" id="hud-task-next-box">
+              <div class="hud-task-next-head">
+                <span class="hud-task-tag next">PRÓXIMA AÇÃO</span>
+                <button type="button" class="hud-task-cancel" id="btn-cancel-scheduled-task" title="Cancelar agendamento">✕</button>
+              </div>
+              <strong id="hud-task-next-title">Ir ao Supermercado do Legit</strong>
+              <small id="hud-task-next-sub">Inicia automaticamente ao concluir a atual</small>
+            </div>
           </div>
         </aside>
 
-        <!-- Centered Base HQ Load Prompt (same size & prominence as the delivery card) -->
+        <!-- Centered Base HQ Load Prompt (floats above bottom dock) -->
         <section class="delivery-card hidden" id="base-load-card" aria-live="polite">
           <div class="delivery-card-head">
             <span class="delivery-badge" id="base-load-badge">SEDE • VAGA #01</span>
@@ -441,29 +580,126 @@
           <button class="delivery-action-btn" id="delivery-action-btn">🚪 Bater na porta</button>
         </section>
 
-        <footer class="hud-bottom-left">
-          <div class="speed-switcher" role="group" aria-label="Multiplicador de velocidade (Dev)" title="Velocidade da simulação (Teclas [ e ])">
-            <span class="speed-tag">DEV</span>
-            <button class="speed-btn active" data-speed="1">1x</button>
-            <button class="speed-btn" data-speed="2">2x</button>
-            <button class="speed-btn" data-speed="5">5x</button>
-            <button class="speed-btn" data-speed="10">10x</button>
-            <button class="speed-btn" data-speed="25">25x</button>
-            <button class="speed-btn" data-speed="50">50x</button>
-            <button class="speed-btn dev-money-btn" id="btn-dev-money" title="Adicionar € 10.000 para testes">+€10k</button>
-            <button class="speed-btn" id="btn-dev-time" title="Alternar horário (Amanhecer / Dia / Entardecer / Noite)">☀️ 09:30</button>
-            <button class="speed-btn" id="btn-dev-auto" title="Modo automático DEV: carrega e entrega sozinho em loop">🤖 Auto</button>
-            <button class="speed-btn" id="btn-dev-fps" title="Ativar/desativar contador de FPS na tela">FPS</button>
+        <!-- ETS2-Inspired Bottom Navigation Dock with Hover Popovers (Drivers-Modal Slate Palette) -->
+        <nav class="hud-bottom-dock" id="hud-bottom-dock" aria-label="Menu principal do jogo">
+          <!-- Tab 1: Contratos -->
+          <div class="dock-item has-popover">
+            <div class="dock-popover dock-popover-single">
+              <button type="button" class="dock-sub-btn" id="btn-dock-contracts-offers">
+                <span class="dock-sub-icon">
+                  <svg viewBox="0 0 36 36" fill="none"><rect x="6" y="5" width="20" height="26" rx="3" fill="#cbd5e1"/><path d="M11 13h10M11 18h10M11 23h6" stroke="#1e293b" stroke-width="2.4" stroke-linecap="round"/><circle cx="26" cy="24" r="6" fill="#f59e0b"/><path d="M23.5 24h5M26 21.5v5" stroke="#0f172a" stroke-width="2" stroke-linecap="round"/></svg>
+                </span>
+                <span class="dock-sub-text"><strong>Ofertas Disponíveis</strong><small>Aceitar novos fretes</small></span>
+              </button>
+              <button type="button" class="dock-sub-btn" id="btn-dock-contracts-warehouse">
+                <span class="dock-sub-icon">
+                  <svg viewBox="0 0 36 36" fill="none"><path d="M4 14L18 6l14 8v16H4V14z" fill="#cbd5e1"/><rect x="11" y="18" width="14" height="12" rx="1.5" fill="#1e293b"/><rect x="14" y="21" width="8" height="6" rx="1" fill="#f59e0b"/></svg>
+                </span>
+                <span class="dock-sub-text"><strong>Armazém da Sede</strong><small>Contratos aceitos p/ carregar</small></span>
+              </button>
+            </div>
+            <button type="button" class="dock-tab-btn" id="btn-open-contracts" title="Central de Contratos (Tecla T)">
+              <span class="dock-caret"></span>
+              <span class="dock-badge" id="dock-contracts-badge">0</span>
+              <span class="dock-icon">
+                <svg viewBox="0 0 40 40" fill="none"><rect x="8" y="6" width="24" height="29" rx="3.5" fill="#cbd5e1"/><rect x="14" y="3" width="12" height="6" rx="2" fill="#f59e0b"/><path d="M13 16h14M13 22h14M13 28h9" stroke="#1e293b" stroke-width="2.6" stroke-linecap="round"/></svg>
+              </span>
+              <span class="dock-label">Contratos</span>
+            </button>
           </div>
+
+          <!-- Tab 2: Empresa (ETS2 2-column popover layout) -->
+          <div class="dock-item has-popover">
+            <div class="dock-popover dock-popover-grid">
+              <button type="button" class="dock-sub-btn" id="btn-dock-drivers">
+                <span class="dock-sub-icon">
+                  <svg viewBox="0 0 36 36" fill="none"><circle cx="15" cy="13" r="5.5" fill="#cbd5e1"/><path d="M5 29c0-5.2 4.5-8.5 10-8.5s10 3.3 10 8.5" fill="#cbd5e1"/><circle cx="26" cy="12" r="5.2" fill="#f59e0b"/><circle cx="26" cy="12" r="2.2" fill="#0f172a"/></svg>
+                </span>
+                <span class="dock-sub-text"><strong>Gerenciador de motoristas</strong><small>Contratar e acompanhar equipe</small></span>
+              </button>
+              <button type="button" class="dock-sub-btn" id="btn-dock-garages">
+                <span class="dock-sub-icon">
+                  <svg viewBox="0 0 36 36" fill="none"><path d="M4 16L16 7l12 9v13H4V16z" fill="#cbd5e1"/><rect x="11" y="20" width="10" height="9" fill="#1e293b"/><circle cx="26" cy="11" r="5.2" fill="#f59e0b"/><circle cx="26" cy="11" r="2.2" fill="#0f172a"/></svg>
+                </span>
+                <span class="dock-sub-text"><strong>Gerenciador de garagens</strong><small>Comprar e evoluir vagas</small></span>
+              </button>
+              <button type="button" class="dock-sub-btn" id="btn-open-fleet-map">
+                <span class="dock-sub-icon">
+                  <svg viewBox="0 0 36 36" fill="none"><path d="M4 9l9-3 10 4 9-3v20l-9 3-10-4-9 3V9z" fill="#cbd5e1"/><path d="M13 6v20M23 10v20" stroke="#1e293b" stroke-width="2"/><circle cx="18" cy="16" r="4" fill="#f59e0b"/></svg>
+                </span>
+                <span class="dock-sub-text"><strong>Mapa da frota</strong><small>Ver veículos e vagas no mapa</small></span>
+              </button>
+              <button type="button" class="dock-sub-btn" id="btn-open-base-upgrade">
+                <span class="dock-sub-icon">
+                  <svg viewBox="0 0 36 36" fill="none"><rect x="6" y="8" width="16" height="22" rx="1.5" fill="#cbd5e1"/><rect x="6" y="8" width="16" height="3.5" fill="#f59e0b"/><rect x="22" y="16" width="8" height="14" rx="1" fill="#94a3b8"/><rect x="22" y="16" width="8" height="3" fill="#f59e0b"/><rect x="10" y="15" width="3.5" height="3.5" fill="#1e293b"/><rect x="15.5" y="15" width="3.5" height="3.5" fill="#1e293b"/><rect x="10" y="21" width="3.5" height="3.5" fill="#1e293b"/><rect x="15.5" y="21" width="3.5" height="3.5" fill="#1e293b"/></svg>
+                </span>
+                <span class="dock-sub-text"><strong>Evolução da Sede</strong><small id="dock-base-level-sub">Nível 1 de 9</small></span>
+              </button>
+              <button type="button" class="dock-sub-btn" id="btn-dock-shop-owned">
+                <span class="dock-sub-icon">
+                  <svg viewBox="0 0 36 36" fill="none"><rect x="6" y="8" width="24" height="20" rx="3" fill="#cbd5e1"/><path d="M12 18l4 4 8-8" stroke="#0f172a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="6" y="8" width="24" height="4.5" rx="1.5" fill="#f59e0b"/></svg>
+                </span>
+                <span class="dock-sub-text"><strong>Minha Frota</strong><small>Equipar veículos comprados</small></span>
+              </button>
+              <button type="button" class="dock-sub-btn" id="btn-dock-contacts">
+                <span class="dock-sub-icon">
+                  <svg viewBox="0 0 36 36" fill="none"><rect x="8" y="5" width="22" height="26" rx="3" fill="#cbd5e1"/><rect x="5" y="10" width="4" height="4.5" rx="1" fill="#f59e0b"/><rect x="5" y="17" width="4" height="4.5" rx="1" fill="#f59e0b"/><rect x="5" y="24" width="4" height="4.5" rx="1" fill="#f59e0b"/><circle cx="19" cy="14.5" r="3.6" fill="#1e293b"/><path d="M13 24.5c0-3.2 2.7-5.2 6-5.2s6 2 6 5.2" fill="#1e293b"/></svg>
+                </span>
+                <span class="dock-sub-text"><strong>Contatos</strong><small>Parceiros e visitas especiais</small></span>
+              </button>
+              <button type="button" class="dock-sub-btn" id="btn-dock-skills">
+                <span class="dock-sub-icon">
+                  <svg viewBox="0 0 36 36" fill="none"><circle cx="18" cy="10" r="4.2" fill="#f59e0b"/><circle cx="10" cy="24" r="3.8" fill="#cbd5e1"/><circle cx="26" cy="24" r="3.8" fill="#cbd5e1"/><path d="M16 13.8L11.8 20.5M20 13.8l4.2 6.7" stroke="#94a3b8" stroke-width="2.4" stroke-linecap="round"/></svg>
+                </span>
+                <span class="dock-sub-text"><strong>Habilidades (H)</strong><small id="dock-skills-sub">1 ponto disponível</small></span>
+              </button>
+            </div>
+            <button type="button" class="dock-tab-btn" id="btn-dock-company" title="Gerenciamento da Empresa (Tecla M)">
+              <span class="dock-caret"></span>
+              <span class="dock-icon">
+                <svg viewBox="0 0 40 40" fill="none"><rect x="6" y="8" width="18" height="25" rx="1.5" fill="#cbd5e1"/><rect x="6" y="8" width="18" height="4" fill="#f59e0b"/><rect x="24" y="17" width="10" height="16" rx="1.5" fill="#94a3b8"/><rect x="24" y="17" width="10" height="3.5" fill="#f59e0b"/><rect x="10" y="16" width="4" height="4" fill="#1e293b"/><rect x="16" y="16" width="4" height="4" fill="#1e293b"/><rect x="10" y="23" width="4" height="4" fill="#1e293b"/><rect x="16" y="23" width="4" height="4" fill="#1e293b"/></svg>
+              </span>
+              <span class="dock-label">Empresa</span>
+            </button>
+          </div>
+
+          <!-- Tab 3: Concessionária -->
+          <div class="dock-item has-popover">
+            <div class="dock-popover dock-popover-single">
+              <button type="button" class="dock-sub-btn" id="btn-open-shop">
+                <span class="dock-sub-icon">
+                  <svg viewBox="0 0 36 36" fill="none"><rect x="5" y="11" width="18" height="13" rx="2" fill="#cbd5e1"/><path d="M23 14h5l3 5v5h-8V14z" fill="#f59e0b"/><circle cx="11" cy="26" r="3.5" fill="#0f172a" stroke="#cbd5e1" stroke-width="2"/><circle cx="26" cy="26" r="3.5" fill="#0f172a" stroke="#cbd5e1" stroke-width="2"/></svg>
+                </span>
+                <span class="dock-sub-text"><strong>Comprar Veículos</strong><small>Vans, caminhões e carretas</small></span>
+              </button>
+            </div>
+            <button type="button" class="dock-tab-btn" id="btn-dock-dealer" title="Concessionária (Tecla L)">
+              <span class="dock-caret"></span>
+              <span class="dock-icon">
+                <svg viewBox="0 0 40 40" fill="none"><rect x="5" y="13" width="20" height="14" rx="2.5" fill="#cbd5e1"/><path d="M25 16h6l4 5.5V27H25V16z" fill="#f59e0b"/><circle cx="12" cy="29.5" r="4" fill="#0f172a" stroke="#cbd5e1" stroke-width="2.2"/><circle cx="29" cy="29.5" r="4" fill="#0f172a" stroke="#cbd5e1" stroke-width="2.2"/></svg>
+              </span>
+              <span class="dock-label">Concessionária</span>
+            </button>
+          </div>
+
+          <!-- Tab 4: Menu Principal -->
+          <div class="dock-item">
+            <button type="button" class="dock-tab-btn" id="btn-open-menu" title="Voltar ao Menu Principal e Slots de Save">
+              <span class="dock-caret"></span>
+              <span class="dock-icon">
+                <svg viewBox="0 0 40 40" fill="none"><rect x="7" y="10" width="26" height="4" rx="2" fill="#cbd5e1"/><rect x="7" y="18" width="26" height="4" rx="2" fill="#f59e0b"/><rect x="7" y="26" width="26" height="4" rx="2" fill="#cbd5e1"/></svg>
+              </span>
+              <span class="dock-label">Menu</span>
+            </button>
+          </div>
+        </nav>
+
+        <footer class="hud-bottom-left">
           <div class="controls-hint">
-            <span><kbd>M</kbd> Frota</span>
             <span><kbd>T</kbd> Contratos</span>
+            <span><kbd>M</kbd> Frota</span>
             <span><kbd>L</kbd> Loja</span>
             <span><kbd>1/2/3</kbd> Câmeras</span>
-            <span><kbd>[ / ]</kbd> Velocidade</span>
-            <span><kbd>Arrastar Esq.</kbd> Mover</span>
-            <span><kbd>Scroll</kbd> Zoom</span>
-            <span><kbd>Botão Scroll</kbd> Inclinar</span>
             <span><kbd>G</kbd> Grade</span>
             <span><kbd>R</kbd> Reset</span>
           </div>
