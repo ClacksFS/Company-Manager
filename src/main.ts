@@ -1,8 +1,22 @@
 import * as THREE from 'three';
 import './style.css';
+import {
+  BASE_HQ_LEVELS,
+  CARGO_CATEGORIES,
+  getRequiredBaseLevelForCategory,
+  getSlotLimitForCategory,
+  getVehicleSpecById,
+  INITIAL_COMPANY_CAPITAL_EUR,
+  VEHICLE_CATALOG,
+  VEHICLE_CATEGORIES,
+  VEHICLE_IMPLEMENTS,
+  type BaseHqLevel,
+  type FleetVehicleSpec,
+  type VehicleCategory,
+} from './types/logistics';
 import type { MapManifest, RegionMapData } from './types/map';
 import { CameraController, type CameraMode } from './world/CameraController';
-import { DeliverySystem, type CargoOrder, type DeliverySnapshot } from './world/DeliverySystem';
+import { DeliverySystem, type CargoLoadOption, type DeliverySnapshot } from './world/DeliverySystem';
 import { LabelManager } from './world/LabelManager';
 import { createRealisticTerrain } from './world/LanduseBuilder';
 import { createRoadNetworkMesh } from './world/RoadNetworkBuilder';
@@ -13,6 +27,8 @@ import {
   type CompanyProfile,
 } from './world/SaveManager';
 import { TrafficTester } from './world/TrafficTester';
+import { createDecorativeHousesMesh } from './world/TownHousesBuilder';
+import { TutorialManager } from './world/TutorialManager';
 
 async function bootstrap(): Promise<void> {
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -34,13 +50,50 @@ async function bootstrap(): Promise<void> {
   const fleetColorPickerEl = document.getElementById('fleet-color-picker') as HTMLDivElement;
   const settingGridToggle = document.getElementById('setting-grid-toggle') as HTMLInputElement;
 
+  // Equipment Shop modal elements
+  const shopModalEl = document.getElementById('shop-modal') as HTMLDivElement;
+  const shopKickerEl = document.getElementById('shop-kicker') as HTMLSpanElement;
+  const shopTitleEl = document.getElementById('shop-title') as HTMLHeadingElement;
+  const shopSubtitleEl = document.getElementById('shop-subtitle') as HTMLParagraphElement;
+  const shopBalanceEl = document.getElementById('shop-balance') as HTMLDivElement;
+  const shopAlertBoxEl = document.getElementById('shop-alert-box') as HTMLDivElement;
+  const shopGridEl = document.getElementById('shop-grid') as HTMLDivElement;
+  const btnOpenShop = document.getElementById('btn-open-shop') as HTMLButtonElement;
+  const btnOpenBaseUpgrade = document.getElementById('btn-open-base-upgrade') as HTMLButtonElement;
+  const tabShopBaseEl = document.getElementById('tab-shop-base') as HTMLButtonElement;
+  const btnCloseShop = document.getElementById('btn-close-shop') as HTMLButtonElement;
+  const shopTabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.shop-tab'));
+  const btnDevMoney = document.getElementById('btn-dev-money') as HTMLButtonElement;
+
   // Manual cargo loading modal elements
   const cargoModalEl = document.getElementById('cargo-load-modal') as HTMLDivElement;
+  const cargoKickerEl = document.getElementById('cargo-kicker') as HTMLSpanElement;
+  const cargoTitleEl = document.getElementById('cargo-title') as HTMLHeadingElement;
+  const cargoSubtitleEl = document.getElementById('cargo-subtitle') as HTMLParagraphElement;
   const cargoCounterEl = document.getElementById('cargo-counter') as HTMLDivElement;
+  const truckBayRoofEl = document.getElementById('truck-bay-roof') as HTMLDivElement;
+  const truckPlateEl = document.getElementById('truck-plate') as HTMLSpanElement;
   const truckSlotsEl = document.getElementById('truck-slots') as HTMLDivElement;
   const cargoProductsGridEl = document.getElementById('cargo-products-grid') as HTMLDivElement;
   const cargoHintEl = document.getElementById('cargo-hint') as HTMLSpanElement;
   const btnStartRoute = document.getElementById('btn-start-route') as HTMLButtonElement;
+  const btnCloseCargo = document.getElementById('btn-close-cargo') as HTMLButtonElement;
+  const baseLoadCardEl = document.getElementById('base-load-card') as HTMLElement;
+  const baseLoadTitleEl = document.getElementById('base-load-title') as HTMLHeadingElement;
+  const baseLoadCapEl = document.getElementById('base-load-cap') as HTMLSpanElement;
+  const btnOpenCargoLoad = document.getElementById('btn-open-cargo-load') as HTMLButtonElement;
+
+  // Delivery handover cutscene modal elements
+  const deliveryAnimModalEl = document.getElementById('delivery-anim-modal') as HTMLDivElement;
+  const animKickerEl = document.getElementById('anim-kicker') as HTMLSpanElement;
+  const animTitleEl = document.getElementById('anim-title') as HTMLHeadingElement;
+  const animDriverCapEl = document.getElementById('anim-driver-cap') as HTMLDivElement;
+  const animDriverTorsoEl = document.getElementById('anim-driver-torso') as HTMLDivElement;
+  const animItemParcelEl = document.getElementById('anim-item-parcel') as HTMLDivElement;
+  const animItemLetterEl = document.getElementById('anim-item-letter') as HTMLDivElement;
+  const animRewardPopEl = document.getElementById('anim-reward-pop') as HTMLDivElement;
+  const animProgressBarEl = document.getElementById('anim-progress-bar') as HTMLDivElement;
+  const animCaptionEl = document.getElementById('anim-caption') as HTMLParagraphElement;
 
   // In-game HUD elements
   const gameHudEl = document.getElementById('game-hud') as HTMLDivElement;
@@ -70,8 +123,8 @@ async function bootstrap(): Promise<void> {
   const controlsFooterEl = document.querySelector<HTMLElement>('.hud-bottom-left');
 
   const camButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.cam-btn'));
-  const speedButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.speed-btn'));
-  const speedOptions = [1, 2, 5, 10];
+  const speedButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.speed-btn[data-speed]'));
+  const speedOptions = [1, 2, 5, 10, 25, 50];
   let simSpeed = 1;
 
   // Renderer optimized for crisp, lightweight 3D gameplay
@@ -113,8 +166,75 @@ async function bootstrap(): Promise<void> {
   let inMainMenu = true;
   let activeProfile: CompanyProfile | null = loadCompanyProfile();
   let selectedFleetColor = FLEET_COLORS[0].hex;
-  let loadedCargoIds = new Set<string>();
-  let cargoModalOpenedForCycle = false;
+  let selectedCargoOption: CargoLoadOption | null = null;
+  let activeShopTab: VehicleCategory | 'owned' | 'base' = 'furgao';
+  let mustEquipFirstVehicle = false;
+
+  const tutorial = new TutorialManager(() => {
+    if (activeProfile && !activeProfile.tutorialCompleted) {
+      activeProfile = {
+        ...activeProfile,
+        tutorialCompleted: true,
+        savedAt: new Date().toISOString(),
+      };
+      saveCompanyProfile(activeProfile);
+    }
+  });
+
+  const buildVehicleSilhouetteSvg = (spec: FleetVehicleSpec, accentColor: string): string => {
+    if (spec.category === 'furgao') {
+      const pod =
+        spec.implement === 'refrigerado'
+          ? '<rect x="64" y="14" width="22" height="7" rx="3" fill="#38bdf8"/>'
+          : '';
+      return `<svg viewBox="0 0 140 66" fill="none" xmlns="http://www.w3.org/2000/svg">
+        ${pod}
+        <path d="M24 22 H88 L106 34 H116 V48 H24 Z" fill="#e2e8f0"/>
+        <rect x="24" y="34" width="88" height="7" fill="${accentColor}"/>
+        <path d="M84 25 H96 L104 34 H84 Z" fill="#1e293b"/>
+        <circle cx="42" cy="50" r="7" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
+        <circle cx="96" cy="50" r="7" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
+      </svg>`;
+    }
+    if (spec.category === 'caminhao_medio') {
+      let body = `<rect x="18" y="18" width="66" height="28" rx="3" fill="#e2e8f0"/><rect x="18" y="31" width="66" height="6" fill="${accentColor}"/>`;
+      if (spec.implement === 'tanque') {
+        body = `<rect x="18" y="21" width="66" height="24" rx="12" fill="#cbd5e1"/><rect x="44" y="21" width="12" height="24" fill="${accentColor}"/>`;
+      } else if (spec.implement === 'carroceria') {
+        body = `<rect x="18" y="30" width="66" height="16" rx="2" fill="#92400e"/><rect x="22" y="25" width="58" height="8" rx="2" fill="#d97706"/>`;
+      } else if (spec.implement === 'refrigerado') {
+        body = `<rect x="18" y="18" width="66" height="28" rx="3" fill="#f0f9ff"/><rect x="18" y="23" width="66" height="5" fill="#38bdf8"/><rect x="76" y="14" width="10" height="8" rx="2" fill="#94a3b8"/>`;
+      }
+      return `<svg viewBox="0 0 140 66" fill="none" xmlns="http://www.w3.org/2000/svg">
+        ${body}
+        <path d="M88 22 H112 L119 33 V46 H88 Z" fill="${accentColor}"/>
+        <path d="M98 25 H110 L115 33 H98 Z" fill="#1e293b"/>
+        <rect x="18" y="45" width="101" height="4" fill="#334155"/>
+        <circle cx="36" cy="51" r="7" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
+        <circle cx="102" cy="51" r="7" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
+      </svg>`;
+    }
+    let trailer = `<rect x="10" y="16" width="84" height="28" rx="3" fill="#e2e8f0"/><rect x="10" y="30" width="84" height="6" fill="${accentColor}"/>`;
+    if (spec.implement === 'container') {
+      trailer = `<rect x="10" y="15" width="84" height="29" rx="2" fill="#0284c7"/><line x1="24" y1="15" x2="24" y2="44" stroke="#38bdf8" stroke-width="2"/><line x1="42" y1="15" x2="42" y2="44" stroke="#38bdf8" stroke-width="2"/><line x1="60" y1="15" x2="60" y2="44" stroke="#38bdf8" stroke-width="2"/><line x1="78" y1="15" x2="78" y2="44" stroke="#38bdf8" stroke-width="2"/>`;
+    } else if (spec.implement === 'tanque') {
+      trailer = `<rect x="10" y="19" width="84" height="24" rx="12" fill="#cbd5e1"/><rect x="44" y="19" width="14" height="24" fill="${accentColor}"/>`;
+    } else if (spec.implement === 'carroceria') {
+      trailer = `<rect x="10" y="28" width="84" height="16" rx="2" fill="#92400e"/><rect x="14" y="22" width="76" height="9" rx="2" fill="#d97706"/>`;
+    } else if (spec.implement === 'refrigerado') {
+      trailer = `<rect x="10" y="16" width="84" height="28" rx="3" fill="#f0f9ff"/><rect x="10" y="21" width="84" height="5" fill="#38bdf8"/><rect x="86" y="13" width="10" height="8" rx="2" fill="#94a3b8"/>`;
+    }
+    return `<svg viewBox="0 0 140 66" fill="none" xmlns="http://www.w3.org/2000/svg">
+      ${trailer}
+      <path d="M98 20 H122 L129 31 V46 H98 Z" fill="${accentColor}"/>
+      <path d="M108 23 H120 L125 31 H108 Z" fill="#1e293b"/>
+      <rect x="10" y="44" width="119" height="4" fill="#334155"/>
+      <circle cx="24" cy="51" r="6.5" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
+      <circle cx="39" cy="51" r="6.5" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
+      <circle cx="102" cy="51" r="6.5" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
+      <circle cx="118" cy="51" r="6.5" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
+    </svg>`;
+  };
 
   // Build fleet color swatches
   for (const colorOpt of FLEET_COLORS) {
@@ -159,67 +279,415 @@ async function bootstrap(): Promise<void> {
   let trafficTester: TrafficTester | null = null;
   let deliverySystem: DeliverySystem | null = null;
   let gridHelper: THREE.GridHelper | null = null;
-  let cargoOrders: CargoOrder[] = [];
+  let cargoOptions: CargoLoadOption[] = [];
+
+  const getVehicleLabelForLoading = (spec: FleetVehicleSpec): {
+    noun: string;
+    roofLabel: string;
+    plate: string;
+  } => {
+    const impLabel = VEHICLE_IMPLEMENTS[spec.implement].label.toUpperCase();
+    if (spec.category === 'carreta') {
+      return {
+        noun: 'Carreta Pesada',
+        roofLabel: `${spec.name.toUpperCase()} — ${impLabel} (${spec.slots} LOTES)`,
+        plate: 'BA-CP-60',
+      };
+    }
+    if (spec.category === 'caminhao_medio') {
+      return {
+        noun: 'Caminhão Médio',
+        roofLabel: `${spec.name.toUpperCase()} — ${impLabel} (${spec.slots} LOTES)`,
+        plate: 'BA-CM-10',
+      };
+    }
+    return {
+      noun: 'Van',
+      roofLabel: `${spec.name.toUpperCase()} — ${impLabel} (${spec.slots} LOTES)`,
+      plate: 'BA-VN-01',
+    };
+  };
 
   const renderCargoModal = (): void => {
-    const total = cargoOrders.length;
-    const loadedCount = loadedCargoIds.size;
-    cargoCounterEl.textContent = `${loadedCount} / ${total}`;
+    if (!deliverySystem) return;
+    const vehicle = deliverySystem.getActiveVehicle();
+    const { noun, roofLabel, plate } = getVehicleLabelForLoading(vehicle);
+    const totalSlots = vehicle.slots;
 
-    // Update truck bay slots
-    const slots = Array.from(truckSlotsEl.querySelectorAll<HTMLDivElement>('.truck-slot'));
-    const loadedList = cargoOrders.filter((o) => loadedCargoIds.has(o.id));
-    slots.forEach((slotEl, idx) => {
-      const order = loadedList[idx];
-      if (order) {
-        slotEl.classList.add('filled');
-        slotEl.innerHTML = `<span class="slot-icon">${order.icon}</span><span>${order.weightKg}kg</span>`;
-      } else {
-        slotEl.classList.remove('filled');
-        slotEl.innerHTML = `<span>Vazio</span>`;
-      }
-    });
+    cargoKickerEl.textContent = `SEDE • CARREGAMENTO (${VEHICLE_CATEGORIES[vehicle.category].label.toUpperCase()})`;
+    cargoTitleEl.textContent = `Carregue ${vehicle.category === 'caminhao_medio' ? 'seu' : 'sua'} ${noun} — ${vehicle.name}`;
+    cargoSubtitleEl.textContent = `Capacidade: ${vehicle.capacityKg.toLocaleString('pt-BR')} kg • ${VEHICLE_IMPLEMENTS[vehicle.implement].label}. Escolha 1 categoria para carregar de uma só vez (sem misturar cargas).`;
+    truckBayRoofEl.textContent = roofLabel;
+    truckPlateEl.textContent = plate;
 
-    // Update 4 clickable product cards
+    cargoCounterEl.textContent = selectedCargoOption
+      ? `${selectedCargoOption.totalWeightKg.toLocaleString('pt-BR')} kg • € ${selectedCargoOption.totalReward.toLocaleString('pt-BR')}`
+      : `0 / ${vehicle.capacityKg.toLocaleString('pt-BR')} kg`;
+
+    // Rebuild bay slots dynamically (4 for Van, 6 for Caminhão Médio, 8 for Carreta)
+    truckSlotsEl.className = `truck-slots slots-${totalSlots}`;
+    truckSlotsEl.innerHTML = '';
+    const perSlotKg = selectedCargoOption
+      ? Math.round(selectedCargoOption.totalWeightKg / totalSlots)
+      : 0;
+    for (let i = 0; i < totalSlots; i++) {
+      const slotEl = document.createElement('div');
+      slotEl.className = `truck-slot${selectedCargoOption ? ' filled' : ''}`;
+      slotEl.innerHTML = selectedCargoOption
+        ? `<span class="slot-icon">${selectedCargoOption.icon}</span><span>${perSlotKg}kg</span>`
+        : `<span>Vazio</span>`;
+      truckSlotsEl.appendChild(slotEl);
+    }
+
+    // Render 4 rotated homogeneous cargo options with market price fluctuation badges
     cargoProductsGridEl.innerHTML = '';
-    for (const order of cargoOrders) {
-      const isLoaded = loadedCargoIds.has(order.id);
+    for (const opt of cargoOptions) {
+      const isSelected = selectedCargoOption?.id === opt.id;
+      const catInfo = CARGO_CATEGORIES[opt.cargoCategory];
+      const trendClass = opt.priceDeltaPct >= 5 ? 'up' : opt.priceDeltaPct <= -5 ? 'down' : 'flat';
+      const trendText =
+        opt.priceDeltaPct >= 5
+          ? `▲ +${opt.priceDeltaPct}%`
+          : opt.priceDeltaPct <= -5
+            ? `▼ ${opt.priceDeltaPct}%`
+            : 'Estável';
+
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `cargo-product-btn${isLoaded ? ' loaded' : ''}`;
-      btn.disabled = isLoaded;
-      btn.dataset.cargoId = order.id;
+      btn.className = `cargo-product-btn${isSelected ? ' loaded' : ''}`;
+      btn.dataset.cargoId = opt.id;
       btn.innerHTML = `
-        <span class="cargo-prod-icon">${order.icon}</span>
+        <span class="cargo-prod-icon">${opt.icon}</span>
         <div class="cargo-prod-info">
-          <strong>${order.productName}</strong>
-          <span>${order.destinationName} • ${order.weightKg} kg</span>
+          <strong>${opt.label}<span class="price-trend ${trendClass}">${trendText}</span></strong>
+          <span>${opt.totalWeightKg.toLocaleString('pt-BR')} kg • ${opt.destinationSummary} • <em class="cargo-cat-tag" style="color:${catInfo.color}">${catInfo.label}</em></span>
         </div>
-        <span class="cargo-prod-reward">${isLoaded ? '✓ No baú' : `+€ ${order.reward}`}</span>
+        <span class="cargo-prod-reward">${isSelected ? '✓ Carregado' : `€ ${opt.totalReward.toLocaleString('pt-BR')}`}</span>
       `;
       btn.addEventListener('click', () => {
-        loadedCargoIds.add(order.id);
+        selectedCargoOption = opt;
         renderCargoModal();
+        if (tutorial.isActive() && tutorial.getStep() === 'select_cargo') {
+          tutorial.setStep('start_route');
+        }
       });
       cargoProductsGridEl.appendChild(btn);
     }
 
-    const ready = loadedCount >= total && total > 0;
+    const ready = selectedCargoOption !== null;
     btnStartRoute.disabled = !ready;
     btnStartRoute.textContent = ready
-      ? '🚚 Iniciar Rota'
-      : `🚚 Iniciar Rota (${loadedCount}/${total})`;
+      ? `🚚 Iniciar Rota (+€ ${selectedCargoOption!.totalReward.toLocaleString('pt-BR')})`
+      : '🚚 Selecione uma carga';
     cargoHintEl.textContent = ready
-      ? 'Tudo carregado! Pronto para sair da Sede.'
-      : `Faltam ${total - loadedCount} produto(s) para encher a van.`;
+      ? `${selectedCargoOption!.label} carregado (${selectedCargoOption!.rewardPerStop} €/parada). Pronto para sair!`
+      : `Clique em 1 das ${cargoOptions.length} categorias para carregar ${vehicle.category === 'caminhao_medio' ? 'o caminhão' : 'o veículo'} de uma vez.`;
+  };
+
+  let isWaitingLoadAtBase = true;
+
+  const syncBaseLoadCardVisibility = (): void => {
+    const modalOpen =
+      !cargoModalEl.classList.contains('hidden') || !shopModalEl.classList.contains('hidden');
+    const shouldShow = !inMainMenu && !mustEquipFirstVehicle && isWaitingLoadAtBase && !modalOpen;
+    baseLoadCardEl.classList.toggle('hidden', !shouldShow);
   };
 
   const openCargoLoadingModal = (): void => {
-    if (!deliverySystem) return;
-    cargoOrders = deliverySystem.getCargoOrders();
-    loadedCargoIds = new Set<string>();
+    if (!deliverySystem || mustEquipFirstVehicle) return;
+    cargoOptions = deliverySystem.getCargoLoadOptions();
+    selectedCargoOption = null;
     renderCargoModal();
     cargoModalEl.classList.remove('hidden');
+    syncBaseLoadCardVisibility();
+    if (tutorial.isActive() && tutorial.getStep() === 'open_load_modal') {
+      tutorial.setStep('select_cargo');
+    }
+  };
+
+  const refreshVehicleSubtitle = (): void => {
+    const vehicleSubtitleEl = document.getElementById('hud-vehicle-subtitle');
+    if (vehicleSubtitleEl && deliverySystem) {
+      if (!activeProfile?.activeVehicleId) {
+        vehicleSubtitleEl.textContent = 'La Albuera • Nenhum veículo equipado';
+        return;
+      }
+      const v = deliverySystem.getActiveVehicle();
+      vehicleSubtitleEl.textContent = `La Albuera • ${v.name} (${VEHICLE_IMPLEMENTS[v.implement].label})`;
+    }
+  };
+
+  let shopAlertTimer: number | null = null;
+  const showShopAlert = (message: string): void => {
+    shopAlertBoxEl.textContent = message;
+    shopAlertBoxEl.classList.remove('hidden');
+    if (shopAlertTimer !== null) window.clearTimeout(shopAlertTimer);
+    shopAlertTimer = window.setTimeout(() => {
+      shopAlertBoxEl.classList.add('hidden');
+    }, 4500);
+  };
+
+  const syncOwnedFleetMeshes = (): void => {
+    if (!activeProfile || !deliverySystem) return;
+    const specs = activeProfile.ownedVehicleIds.map((id) => getVehicleSpecById(id));
+    deliverySystem.setOwnedFleet(specs);
+  };
+
+  const refreshBaseLevelUi = (): void => {
+    const lvl = activeProfile?.baseLevel ?? 1;
+    btnOpenBaseUpgrade.textContent = `🏢 Nv. ${lvl}`;
+    tabShopBaseEl.textContent = `🏢 Sede (Nv. ${lvl}/9)`;
+  };
+
+  const countOwnedInCategory = (category: VehicleCategory): number => {
+    if (!activeProfile) return 0;
+    return activeProfile.ownedVehicleIds.filter((id) => getVehicleSpecById(id).category === category).length;
+  };
+
+  const renderBaseUpgradePanel = (): void => {
+    if (!activeProfile || !deliverySystem) return;
+    const lvl = activeProfile.baseLevel;
+    const info = BASE_HQ_LEVELS[lvl];
+    const balance = deliverySystem.getMoney();
+    const nextLvl = lvl < 9 ? ((lvl + 1) as BaseHqLevel) : null;
+    const nextInfo = nextLvl ? BASE_HQ_LEVELS[nextLvl] : null;
+
+    const vanOwned = countOwnedInCategory('furgao');
+    const medOwned = countOwnedInCategory('caminhao_medio');
+    const heavyOwned = countOwnedInCategory('carreta');
+
+    const pipsHtml = ([1, 2, 3, 4, 5, 6, 7, 8, 9] as BaseHqLevel[])
+      .map((n) => {
+        const cls = n === lvl ? 'level-pip current' : n < lvl ? 'level-pip reached' : 'level-pip';
+        const tag = n <= 3 ? 'Van' : n <= 6 ? 'Méd' : 'Car';
+        return `<div class="${cls}">Nv.${n}<br/>${tag}</div>`;
+      })
+      .join('');
+
+    const panel = document.createElement('div');
+    panel.className = 'base-upgrade-panel';
+    panel.innerHTML = `
+      <div class="base-slots-summary">
+        <div class="base-slot-card unlocked">
+          <span>🚐 Vagas de Vans (Nv. 1–3)</span>
+          <strong>${vanOwned} / ${info.vanSlots}</strong>
+          <span>Vans na frota</span>
+        </div>
+        <div class="base-slot-card${info.mediumSlots > 0 ? ' unlocked' : ''}">
+          <span>🚚 Caminhões Médios (Nv. 4–6)</span>
+          <strong>${medOwned} / ${info.mediumSlots}</strong>
+          <span>${info.mediumSlots > 0 ? 'Desbloqueado' : '🔒 Requer Sede Nv. 4'}</span>
+        </div>
+        <div class="base-slot-card${info.heavySlots > 0 ? ' unlocked' : ''}">
+          <span>🚛 Carretas Pesadas (Nv. 7–9)</span>
+          <strong>${heavyOwned} / ${info.heavySlots}</strong>
+          <span>${info.heavySlots > 0 ? 'Desbloqueado' : '🔒 Requer Sede Nv. 7'}</span>
+        </div>
+      </div>
+      <div class="base-levels-track">${pipsHtml}</div>
+      <div class="base-next-box">
+        <div>
+          <h3>${nextInfo ? `Próximo Upgrade: ${nextInfo.name}` : '🏆 Sede no Nível Máximo (9/9)!'}</h3>
+          <p>${nextInfo ? nextInfo.description : 'Você desbloqueou todas as 9 vagas (3 Vans, 3 Caminhões Médios e 3 Carretas Pesadas).'}</p>
+        </div>
+        ${
+          nextInfo
+            ? `<button type="button" class="base-upgrade-btn" id="btn-upgrade-base-now" ${balance < nextInfo.upgradeCostEur ? 'disabled' : ''}>⬆️ Evoluir para Nv. ${nextInfo.level} • € ${nextInfo.upgradeCostEur.toLocaleString('pt-BR')}</button>`
+            : ''
+        }
+      </div>
+    `;
+
+    const upgradeBtn = panel.querySelector<HTMLButtonElement>('#btn-upgrade-base-now');
+    upgradeBtn?.addEventListener('click', () => {
+      if (!activeProfile || !deliverySystem || !nextInfo) return;
+      if (!deliverySystem.spendMoney(nextInfo.upgradeCostEur)) return;
+      activeProfile = {
+        ...activeProfile,
+        money: deliverySystem.getMoney(),
+        baseLevel: nextInfo.level,
+        savedAt: new Date().toISOString(),
+      };
+      saveCompanyProfile(activeProfile);
+      deliverySystem.setBaseLevel(nextInfo.level);
+      refreshBaseLevelUi();
+      refreshContinueButton();
+      renderShopModal();
+    });
+
+    shopGridEl.appendChild(panel);
+  };
+
+  const renderShopModal = (): void => {
+    if (!activeProfile || !deliverySystem) return;
+    const balance = deliverySystem.getMoney();
+    shopBalanceEl.textContent = `€ ${balance.toLocaleString('pt-BR')}`;
+    refreshBaseLevelUi();
+
+    const hasOwned = activeProfile.ownedVehicleIds.length > 0;
+    if (mustEquipFirstVehicle) {
+      shopKickerEl.textContent = hasOwned ? 'PASSO 2 DE 2 • FROTA INICIAL' : 'PASSO 1 DE 2 • PRIMEIRO VEÍCULO';
+      shopTitleEl.textContent = hasOwned ? 'Equipe sua Primeira Van' : 'Compre seu Primeiro Veículo';
+      shopSubtitleEl.textContent = hasOwned
+        ? 'Agora clique em "Equipar veículo" na sua van para colocá-la na Sede e começar a carregar.'
+        : `Você começou com € ${INITIAL_COMPANY_CAPITAL_EUR.toLocaleString('pt-BR')}. Compre a primeira van para iniciar sua transportadora em La Albuera.`;
+      btnCloseShop.classList.add('hidden');
+    } else {
+      shopKickerEl.textContent = 'LOJA DE EQUIPAMENTOS & SEDE';
+      shopTitleEl.textContent = activeShopTab === 'base' ? `Evolução da Sede (Nível ${activeProfile.baseLevel}/9)` : 'Concessionária & Frota';
+      shopSubtitleEl.textContent =
+        activeShopTab === 'base'
+          ? 'Evolua sua Sede do Nível 1 ao 9 para abrir novas vagas e desbloquear caminhões médios e carretas.'
+          : 'Compre novos veículos e implementos respeitando o nível e as vagas da sua Sede.';
+      btnCloseShop.classList.remove('hidden');
+    }
+
+    shopGridEl.innerHTML = '';
+
+    if (activeShopTab === 'base') {
+      renderBaseUpgradePanel();
+      return;
+    }
+
+    const items =
+      activeShopTab === 'owned'
+        ? VEHICLE_CATALOG.filter((v) => activeProfile!.ownedVehicleIds.includes(v.id))
+        : VEHICLE_CATALOG.filter((v) => v.category === activeShopTab);
+
+    for (const spec of items) {
+      const owned = activeProfile.ownedVehicleIds.includes(spec.id);
+      const isActive = activeProfile.activeVehicleId === spec.id;
+      const canAfford = balance >= spec.priceEur;
+      const reqBaseLevel = getRequiredBaseLevelForCategory(spec.category);
+      const levelLocked = activeProfile.baseLevel < reqBaseLevel;
+      const slotLimit = getSlotLimitForCategory(activeProfile.baseLevel, spec.category);
+      const slotUsed = countOwnedInCategory(spec.category);
+      const noSlotLeft = !owned && !levelLocked && slotUsed >= slotLimit;
+
+      const impInfo = VEHICLE_IMPLEMENTS[spec.implement];
+      const cargoTags = impInfo.supportedCargos
+        .map((c) => `<span class="shop-cargo-chip">${CARGO_CATEGORIES[c].icon} ${CARGO_CATEGORIES[c].label}</span>`)
+        .join('');
+
+      const card = document.createElement('div');
+      card.className = `shop-card${isActive ? ' is-active' : ''}`;
+
+      const btnClass = isActive
+        ? 'shop-card-btn equipped'
+        : owned
+          ? 'shop-card-btn equip'
+          : 'shop-card-btn';
+      const btnText = isActive
+        ? '✓ Em uso na frota'
+        : owned
+          ? 'Equipar veículo'
+          : levelLocked
+            ? `🔒 Requer Sede Nível ${reqBaseLevel}`
+            : noSlotLeft
+              ? `🔒 Sem vaga (${slotUsed}/${slotLimit}) — Evolua a Sede`
+              : `Comprar • € ${spec.priceEur.toLocaleString('pt-BR')}`;
+
+      const isDisabled = isActive || (!owned && (levelLocked || noSlotLeft || !canAfford));
+
+      card.innerHTML = `
+        <div class="shop-card-media">
+          <span class="shop-card-badge">${spec.badgeText}</span>
+          <img src="${spec.imageUrl}" alt="${spec.name}" />
+          <div class="shop-card-fallback hidden">
+            ${buildVehicleSilhouetteSvg(spec, activeProfile.colorHex)}
+            <span>${VEHICLE_CATEGORIES[spec.category].label}</span>
+          </div>
+        </div>
+        <div class="shop-card-body">
+          <span class="shop-card-brand">${spec.brand}</span>
+          <strong class="shop-card-title">${spec.name}</strong>
+          <span class="shop-card-specs">${impInfo.label} • ${spec.capacityKg.toLocaleString('pt-BR')} kg • ${spec.slots} lotes</span>
+          <div class="shop-card-tags">${cargoTags}</div>
+          <button type="button" class="${btnClass}" data-vehicle-id="${spec.id}" ${isDisabled ? 'disabled' : ''}>${btnText}</button>
+        </div>
+      `;
+
+      const img = card.querySelector('img')!;
+      const fallback = card.querySelector('.shop-card-fallback')!;
+      img.addEventListener('error', () => {
+        img.classList.add('hidden');
+        fallback.classList.remove('hidden');
+      });
+
+      const actionBtn = card.querySelector<HTMLButtonElement>('.shop-card-btn')!;
+      actionBtn.addEventListener('click', () => {
+        if (!activeProfile || !deliverySystem) return;
+        if (!owned) {
+          if (levelLocked || noSlotLeft) return;
+          if (!deliverySystem.spendMoney(spec.priceEur)) return;
+          activeProfile = {
+            ...activeProfile,
+            money: deliverySystem.getMoney(),
+            ownedVehicleIds: [...activeProfile.ownedVehicleIds, spec.id],
+            savedAt: new Date().toISOString(),
+          };
+          saveCompanyProfile(activeProfile);
+          syncOwnedFleetMeshes();
+          refreshContinueButton();
+          renderShopModal();
+          if (tutorial.isActive() && tutorial.getStep() === 'buy_vehicle') {
+            tutorial.setStep('equip_vehicle');
+          }
+          return;
+        }
+
+        // Prevent swapping active vehicle while a route is in progress!
+        if (!mustEquipFirstVehicle && deliverySystem.isRouteInProgress()) {
+          showShopAlert(
+            '⚠️ Você precisa terminar a rota atual e voltar para a Sede antes de trocar de veículo!',
+          );
+          return;
+        }
+
+        // Equip owned vehicle
+        activeProfile = {
+          ...activeProfile,
+          activeVehicleId: spec.id,
+          savedAt: new Date().toISOString(),
+        };
+        saveCompanyProfile(activeProfile);
+        deliverySystem.setActiveVehicle(spec);
+        deliverySystem.setVehicleVisible(true);
+        syncOwnedFleetMeshes();
+        refreshVehicleSubtitle();
+        refreshContinueButton();
+
+        if (mustEquipFirstVehicle) {
+          mustEquipFirstVehicle = false;
+          closeShopModal();
+          if (tutorial.isActive() && tutorial.getStep() === 'equip_vehicle') {
+            tutorial.setStep('open_load_modal');
+          }
+          return;
+        }
+
+        if (!cargoModalEl.classList.contains('hidden')) {
+          openCargoLoadingModal();
+        }
+        renderShopModal();
+      });
+
+      shopGridEl.appendChild(card);
+    }
+  };
+
+  const openShopModal = (): void => {
+    if (inMainMenu) return;
+    shopAlertBoxEl.classList.add('hidden');
+    renderShopModal();
+    shopModalEl.classList.remove('hidden');
+    syncBaseLoadCardVisibility();
+  };
+
+  const closeShopModal = (): void => {
+    if (mustEquipFirstVehicle) return;
+    shopModalEl.classList.add('hidden');
+    syncBaseLoadCardVisibility();
   };
 
   const persistActiveProfile = (money: number, completedDeliveries: number): void => {
@@ -247,6 +715,10 @@ async function bootstrap(): Promise<void> {
 
     persistActiveProfile(snap.money, snap.completedDeliveries);
 
+    if (snap.completedDeliveries >= 1 && tutorial.isActive() && tutorial.getStep() === 'deliver_first' && snap.state === 'driving') {
+      tutorial.setStep('completed');
+    }
+
     cabinGpsTargetEl.textContent = snap.currentTarget.name;
     cabinGpsDistEl.textContent =
       snap.state === 'driving'
@@ -256,47 +728,99 @@ async function bootstrap(): Promise<void> {
           : 'Chegou ao destino!';
 
     if (snap.state === 'waiting_load_at_base') {
-      routeStatusEl.textContent = `📦 Van parada na Sede — carregue os 4 produtos`;
-      deliveryCardEl.classList.add('hidden');
-      if (!inMainMenu && !cargoModalOpenedForCycle) {
-        cargoModalOpenedForCycle = true;
-        openCargoLoadingModal();
+      isWaitingLoadAtBase = true;
+      const vehicle = deliverySystem?.getActiveVehicle();
+      const loadLabel =
+        vehicle?.category === 'carreta'
+          ? '📦 Carregar Carreta'
+          : vehicle?.category === 'caminhao_medio'
+            ? '📦 Carregar Caminhão'
+            : '📦 Carregar Van';
+      if (vehicle) {
+        baseLoadTitleEl.textContent = vehicle.name;
+        baseLoadCapEl.textContent = `${vehicle.capacityKg.toLocaleString('pt-BR')} kg`;
       }
+      btnOpenCargoLoad.textContent = loadLabel;
+      routeStatusEl.textContent = mustEquipFirstVehicle
+        ? '🏪 Compre e equipe seu primeiro veículo para começar'
+        : `🏢 Estacionado na Sede (Vaga #01) — pronto para carregar`;
+      deliveryCardEl.classList.add('hidden');
+      deliveryAnimModalEl.classList.add('hidden');
+      syncBaseLoadCardVisibility();
     } else if (snap.state === 'driving') {
-      cargoModalOpenedForCycle = false;
+      isWaitingLoadAtBase = false;
+      syncBaseLoadCardVisibility();
       const stopLabel =
         snap.currentTarget.kind === 'base'
           ? 'Retornando à Sede'
           : `Destino ${snap.stopIndex + 1}/${snap.totalStops}: ${snap.currentTarget.name}`;
       routeStatusEl.textContent = `🚐 ${stopLabel} • ${snap.remainingMeters} m`;
       deliveryCardEl.classList.add('hidden');
+      deliveryAnimModalEl.classList.add('hidden');
     } else if (snap.state === 'arrived_delivery') {
-      const isHouse = snap.currentTarget.kind === 'house';
+      isWaitingLoadAtBase = false;
+      syncBaseLoadCardVisibility();
+      deliveryAnimModalEl.classList.add('hidden');
+      const kind = snap.currentTarget.kind;
+      const isHouse = kind === 'house';
+      const isFarm = kind === 'farm';
       routeStatusEl.textContent = `📍 Parado em ${snap.currentTarget.name} — aguardando entrega`;
       if (!inMainMenu) deliveryCardEl.classList.remove('hidden');
-      deliveryBadgeEl.textContent = isHouse ? 'RESIDÊNCIA' : 'EMPRESA';
-      deliveryBadgeEl.classList.toggle('company', !isHouse);
+      deliveryBadgeEl.textContent = isHouse ? 'RESIDÊNCIA' : isFarm ? 'FAZENDA' : 'EMPRESA';
+      deliveryBadgeEl.classList.toggle('company', kind === 'company');
+      deliveryBadgeEl.classList.toggle('farm', isFarm);
       deliveryRewardEl.textContent = `+€ ${snap.currentTarget.reward}`;
       deliveryTitleEl.textContent = snap.currentTarget.name;
       deliverySubtitleEl.textContent = isHouse
-        ? 'A van estacionou na frente da casa. Bata na porta para entregar a carga.'
-        : 'A van encostou na doca da empresa. Assine o documento para liberar a carga.';
+        ? 'Você estacionou na frente da casa. Bata na porta para entregar a carga.'
+        : isFarm
+          ? 'Você chegou à fazenda rural. Descarregue o lote agrícola com o responsável.'
+          : 'Você encostou na doca da empresa. Assine o documento para liberar a carga.';
       deliveryProgressWrapEl.classList.add('hidden');
       deliveryProgressBarEl.style.width = '0%';
       deliveryActionBtn.disabled = false;
-      deliveryActionBtn.textContent = isHouse ? '🚪 Bater na porta' : '✍️ Assinar documento';
-    } else if (snap.state === 'delivering') {
-      const isHouse = snap.currentTarget.kind === 'house';
-      routeStatusEl.textContent = isHouse
-        ? `🚪 Entregando em ${snap.currentTarget.name}...`
-        : `✍️ Assinando guia em ${snap.currentTarget.name}...`;
-      if (!inMainMenu) deliveryCardEl.classList.remove('hidden');
-      deliveryProgressWrapEl.classList.remove('hidden');
-      deliveryProgressBarEl.style.width = `${Math.round(snap.deliveryProgress * 100)}%`;
-      deliveryActionBtn.disabled = true;
       deliveryActionBtn.textContent = isHouse
-        ? 'Toc, toc... Entrega sendo recebida!'
-        : 'Assinando documento de entrega...';
+        ? '🚪 Bater na porta'
+        : isFarm
+          ? '🚜 Entregar na Fazenda'
+          : '✍️ Assinar documento';
+
+      if (!inMainMenu && tutorial.isActive() && tutorial.getStep() === 'start_route') {
+        tutorial.setStep('deliver_first');
+      }
+    } else if (snap.state === 'delivering') {
+      isWaitingLoadAtBase = false;
+      syncBaseLoadCardVisibility();
+      deliveryCardEl.classList.add('hidden');
+      if (tutorial.isActive() && tutorial.getStep() === 'deliver_first') {
+        tutorial.pauseDisplay();
+      }
+
+      const activeCargo = deliverySystem?.getActiveCargoOption();
+      const isLetterAnim =
+        snap.currentTarget.kind === 'company' || activeCargo?.animationKind === 'letter';
+
+      routeStatusEl.textContent = isLetterAnim
+        ? `✉️ Entregando carta/documento em ${snap.currentTarget.name}...`
+        : `📦 Entregando encomenda em ${snap.currentTarget.name}...`;
+
+      if (!inMainMenu) {
+        deliveryAnimModalEl.classList.remove('hidden');
+        animKickerEl.textContent = isLetterAnim
+          ? 'ENTREGA DE CARTA / DOCUMENTO'
+          : 'ENTREGA DE ENCOMENDA';
+        animTitleEl.textContent = snap.currentTarget.name;
+        animItemParcelEl.classList.toggle('hidden', isLetterAnim);
+        animItemLetterEl.classList.toggle('hidden', !isLetterAnim);
+        animRewardPopEl.textContent = `+€ ${snap.currentTarget.reward}`;
+        animProgressBarEl.style.width = `${Math.round(snap.deliveryProgress * 100)}%`;
+        animCaptionEl.textContent = isLetterAnim
+          ? 'Entregando carta e coletando assinatura na recepção...'
+          : 'O morador abriu a porta — entregando a caixa em mãos!';
+        const uniformColor = activeProfile?.colorHex ?? '#f59e0b';
+        animDriverCapEl.style.background = uniformColor;
+        animDriverTorsoEl.style.background = uniformColor;
+      }
     }
   };
 
@@ -319,6 +843,12 @@ async function bootstrap(): Promise<void> {
       deliverySystem = new DeliverySystem(regionData, updateDeliveryUi);
       scene.add(deliverySystem.group);
       labelManager.addDeliveryLocations(deliverySystem.getLocations());
+
+      const decorativeHouses = createDecorativeHousesMesh(
+        regionData,
+        deliverySystem.getPlacedFootprints(),
+      );
+      scene.add(decorativeHouses);
     }
 
     const roadMeshGroup = createRoadNetworkMesh(regionData);
@@ -333,7 +863,9 @@ async function bootstrap(): Promise<void> {
     }
   }
 
-  statsEl.textContent = `${totalRoads} trechos • ${totalNodes} nós • 1 Sede + 4 entregas • Rodovias: ${Array.from(allHighwayRefs).join(', ')}`;
+  refreshVehicleSubtitle();
+
+  statsEl.textContent = `${totalRoads} trechos • ${totalNodes} nós • 1 Sede + 2 Casas + 2 Empresas + 2 Fazendas • Rodovias: ${Array.from(allHighwayRefs).join(', ')}`;
 
   const setCameraMode = (mode: CameraMode): void => {
     cameraController.setMode(mode);
@@ -355,7 +887,18 @@ async function bootstrap(): Promise<void> {
     hudCompanyDotEl.style.boxShadow = `0 0 10px ${profile.colorHex}`;
 
     deliverySystem?.setCompanyColor(profile.colorHex);
+    deliverySystem?.setBaseLevel(profile.baseLevel);
+    mustEquipFirstVehicle = !profile.activeVehicleId;
+    if (profile.activeVehicleId) {
+      deliverySystem?.setActiveVehicle(getVehicleSpecById(profile.activeVehicleId));
+      deliverySystem?.setVehicleVisible(true);
+    } else {
+      deliverySystem?.setVehicleVisible(false);
+    }
+    syncOwnedFleetMeshes();
     deliverySystem?.restoreProgress(profile.money, profile.completedDeliveries);
+    refreshVehicleSubtitle();
+    refreshBaseLevelUi();
 
     inMainMenu = false;
     mainMenuOverlayEl.classList.add('hidden');
@@ -367,14 +910,32 @@ async function bootstrap(): Promise<void> {
       cameraController.focusOnPoint(bx, bz, 880, 1.15);
     }
 
-    cargoModalOpenedForCycle = true;
-    openCargoLoadingModal();
+    if (mustEquipFirstVehicle) {
+      activeShopTab = 'furgao';
+      for (const t of shopTabs) {
+        t.classList.toggle('active', t.dataset.shopTab === 'furgao');
+      }
+      openShopModal();
+      if (!profile.tutorialCompleted) {
+        tutorial.start(profile.ownedVehicleIds.length > 0 ? 'equip_vehicle' : 'buy_vehicle');
+      }
+    } else {
+      syncBaseLoadCardVisibility();
+      if (!profile.tutorialCompleted) {
+        tutorial.start('open_load_modal');
+      }
+    }
+    // Never auto-open the cargo loading modal; let the player open it via the centered card when ready
   };
 
   const returnToMainMenu = (): void => {
     inMainMenu = true;
+    shopModalEl.classList.add('hidden');
     cargoModalEl.classList.add('hidden');
+    baseLoadCardEl.classList.add('hidden');
     deliveryCardEl.classList.add('hidden');
+    deliveryAnimModalEl.classList.add('hidden');
+    tutorial.pauseDisplay();
     gameHudEl.classList.add('hidden');
     cabinOverlayEl.classList.add('hidden');
     mainMenuOverlayEl.classList.remove('hidden');
@@ -390,11 +951,13 @@ async function bootstrap(): Promise<void> {
     menuHomeViewEl.classList.add('hidden');
     menuCreateViewEl.classList.remove('hidden');
     companyNameInput.focus();
+    tutorial.start('create_company');
   });
 
   btnBackFromCreate.addEventListener('click', () => {
     menuCreateViewEl.classList.add('hidden');
     menuHomeViewEl.classList.remove('hidden');
+    tutorial.pauseDisplay();
   });
 
   btnStartCompany.addEventListener('click', () => {
@@ -402,8 +965,12 @@ async function bootstrap(): Promise<void> {
     enterGameWithProfile({
       name: cleanName,
       colorHex: selectedFleetColor,
-      money: 0,
+      money: INITIAL_COMPANY_CAPITAL_EUR,
       completedDeliveries: 0,
+      baseLevel: 1,
+      ownedVehicleIds: [],
+      activeVehicleId: null,
+      tutorialCompleted: false,
       savedAt: new Date().toISOString(),
     });
   });
@@ -432,10 +999,71 @@ async function bootstrap(): Promise<void> {
     returnToMainMenu();
   });
 
-  btnStartRoute.addEventListener('click', () => {
-    if (loadedCargoIds.size < cargoOrders.length) return;
+  btnOpenShop.addEventListener('click', () => {
+    openShopModal();
+  });
+
+  btnOpenBaseUpgrade.addEventListener('click', () => {
+    activeShopTab = 'base';
+    for (const t of shopTabs) {
+      t.classList.toggle('active', t.dataset.shopTab === 'base');
+    }
+    openShopModal();
+  });
+
+  btnCloseShop.addEventListener('click', () => {
+    closeShopModal();
+  });
+
+  shopModalEl.addEventListener('click', (e) => {
+    if (e.target === shopModalEl) closeShopModal();
+  });
+
+  for (const tab of shopTabs) {
+    tab.addEventListener('click', () => {
+      const nextTab = tab.dataset.shopTab as VehicleCategory | 'owned' | 'base';
+      if (!nextTab) return;
+      activeShopTab = nextTab;
+      for (const t of shopTabs) {
+        t.classList.toggle('active', t.dataset.shopTab === nextTab);
+      }
+      renderShopModal();
+    });
+  }
+
+  btnDevMoney.addEventListener('click', () => {
+    deliverySystem?.addMoney(10000);
+    if (!shopModalEl.classList.contains('hidden')) {
+      renderShopModal();
+    }
+  });
+
+  btnOpenCargoLoad.addEventListener('click', () => {
+    openCargoLoadingModal();
+  });
+
+  btnCloseCargo.addEventListener('click', () => {
     cargoModalEl.classList.add('hidden');
-    deliverySystem?.startRoute();
+    syncBaseLoadCardVisibility();
+  });
+
+  cargoModalEl.addEventListener('click', (e) => {
+    if (e.target === cargoModalEl) {
+      cargoModalEl.classList.add('hidden');
+      syncBaseLoadCardVisibility();
+    }
+  });
+
+  btnStartRoute.addEventListener('click', () => {
+    if (!selectedCargoOption) return;
+    cargoModalEl.classList.add('hidden');
+    syncBaseLoadCardVisibility();
+    deliverySystem?.startRoute(selectedCargoOption);
+    // Automatically switch camera to Chase/Follow mode when the player starts driving
+    setCameraMode('chase');
+    if (tutorial.isActive() && tutorial.getStep() === 'start_route') {
+      tutorial.pauseDisplay();
+    }
   });
 
   // Speed multiplier controls
@@ -470,7 +1098,16 @@ async function bootstrap(): Promise<void> {
     if (inMainMenu) return;
 
     const key = e.key.toLowerCase();
-    if (key === 'g' && gridHelper) {
+    if (key === 'escape') {
+      if (!shopModalEl.classList.contains('hidden')) closeShopModal();
+      else if (!cargoModalEl.classList.contains('hidden')) {
+        cargoModalEl.classList.add('hidden');
+        syncBaseLoadCardVisibility();
+      }
+    } else if (key === 'l') {
+      if (shopModalEl.classList.contains('hidden')) openShopModal();
+      else closeShopModal();
+    } else if (key === 'g' && gridHelper) {
       gridHelper.visible = !gridHelper.visible;
       settingGridToggle.checked = gridHelper.visible;
     } else if (key === '1') {
@@ -510,7 +1147,7 @@ async function bootstrap(): Promise<void> {
     const simDt = dt * (inMainMenu ? 1 : simSpeed);
     trafficTester?.update(simDt);
     if (!inMainMenu) {
-      deliverySystem?.update(simDt);
+      deliverySystem?.update(simDt, dt);
     }
     cameraController.update(dt, deliverySystem?.getCameraAnchor());
     renderer.render(scene, camera);
@@ -520,6 +1157,7 @@ async function bootstrap(): Promise<void> {
     if (!inMainMenu) {
       labelManager.update(camera, cameraController.getDistanceMeters());
     }
+    tutorial.syncArrowPosition();
 
     const yawDeg = (-cameraController.getYawRadians() * 180) / Math.PI;
     compassNeedleEl.style.transform = `rotate(${yawDeg.toFixed(1)}deg)`;

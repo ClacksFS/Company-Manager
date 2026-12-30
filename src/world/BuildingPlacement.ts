@@ -122,7 +122,7 @@ export function findClearBuildingSpot(
   minMargin = 3.0,
 ): [number, number] {
   const [rx, rz] = roadPos;
-  const radii = [10, 12, 14, 16, 18, 21, 24, 28, 32, 38, 45];
+  const radii = [10, 12, 14, 16, 18, 21, 24, 28, 32, 38, 45, 54, 64, 76, 90];
   const angleSteps = 24;
 
   let bestCandidate: [number, number] | null = null;

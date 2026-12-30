@@ -191,14 +191,14 @@ export class TrafficTester {
   }
 
   public update(dt: number): void {
-    const clampedDt = Math.min(dt, 0.5);
+    const clampedDt = Math.min(dt, 2.5);
 
     for (const v of this.vehicles) {
       let remaining = v.speed * clampedDt;
 
       // Step across one or more short edges cleanly in a single frame
       let guard = 0;
-      while (remaining > 0 && guard < 12) {
+      while (remaining > 0 && guard < 40) {
         guard++;
         const distLeft = v.edgeLength - v.progress;
         if (remaining < distLeft) {

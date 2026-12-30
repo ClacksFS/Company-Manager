@@ -1,4 +1,4 @@
-export type LocationKind = 'base' | 'house' | 'company';
+export type LocationKind = 'base' | 'house' | 'company' | 'farm';
 
 export interface LocationSeed {
   id: string;
@@ -17,7 +17,9 @@ export interface LocationSeed {
 export function getBuildingRadius(kind: LocationKind): number {
   switch (kind) {
     case 'base':
-      return 10.5; // 16m x 12m pad -> half-diagonal = 10.0m
+      return 26.5; // Reserves full Level 9 HQ footprint (42m x 30m -> half-diagonal = 25.8m) so upgrades never hit roads
+    case 'farm':
+      return 12.5; // 18m x 14m barn + corral -> half-diagonal = 11.4m
     case 'company':
       return 8.6; // 13m x 10m pad -> half-diagonal = 8.2m
     case 'house':
@@ -32,8 +34,8 @@ export const LOCATION_SEEDS: LocationSeed[] = [
     subtitle: 'Garagem & Central de Cargas',
     kind: 'base',
     reward: 0,
-    approxX: -95,
-    approxZ: 95,
+    approxX: -195,
+    approxZ: 205,
   },
   {
     id: 'house-garcia',
@@ -70,5 +72,23 @@ export const LOCATION_SEEDS: LocationSeed[] = [
     reward: 95,
     approxX: 145,
     approxZ: -180,
+  },
+  {
+    id: 'farm-olivos',
+    name: 'Fazenda Los Olivos',
+    subtitle: 'Zona Rural Oeste • Acesso BA-006',
+    kind: 'farm',
+    reward: 110,
+    approxX: -610,
+    approxZ: 95,
+  },
+  {
+    id: 'farm-san-isidro',
+    name: 'Fazenda San Isidro',
+    subtitle: 'Zona Rural Nordeste • Acesso EX-363',
+    kind: 'farm',
+    reward: 120,
+    approxX: 460,
+    approxZ: -520,
   },
 ];

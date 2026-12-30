@@ -73,47 +73,125 @@
         </div>
       </div>
 
+      <!-- Equipment Shop Modal (Vans / Caminhões Médios / Carretas Pesadas) -->
+      <div class="shop-modal-backdrop hidden" id="shop-modal" role="dialog" aria-modal="true">
+        <div class="shop-modal">
+          <div class="shop-modal-header">
+            <div>
+              <span class="menu-kicker" id="shop-kicker">LOJA DE EQUIPAMENTOS</span>
+              <h2 id="shop-title">Concessionária & Frota</h2>
+              <p id="shop-subtitle">Compre novos veículos e implementos para desbloquear cargas de maior valor.</p>
+            </div>
+            <div class="shop-header-right">
+              <div class="shop-balance" id="shop-balance">€ 0</div>
+              <button class="shop-close-btn" id="btn-close-shop" title="Fechar loja (Esc)">✕</button>
+            </div>
+          </div>
+
+          <div class="shop-tabs" role="tablist">
+            <button class="shop-tab active" data-shop-tab="furgao">🚐 Vans</button>
+            <button class="shop-tab" data-shop-tab="caminhao_medio">🚚 Caminhões Médios</button>
+            <button class="shop-tab" data-shop-tab="carreta">🚛 Carretas Pesadas</button>
+            <button class="shop-tab" data-shop-tab="owned">📦 Minha Frota</button>
+            <button class="shop-tab" data-shop-tab="base" id="tab-shop-base">🏢 Sede (Nv. 1/9)</button>
+          </div>
+
+          <div class="shop-alert-box hidden" id="shop-alert-box" role="alert"></div>
+
+          <div class="shop-grid" id="shop-grid"></div>
+        </div>
+      </div>
+
       <!-- Manual Cargo Loading Modal (Truck Rear Open) -->
       <div class="cargo-modal-backdrop hidden" id="cargo-load-modal" role="dialog" aria-modal="true">
         <div class="cargo-modal">
           <div class="cargo-modal-header">
             <div>
-              <span class="menu-kicker">SEDE • CARREGAMENTO MANUAL</span>
-              <h2>Carregue sua Van #01</h2>
-              <p>Clique nos 4 produtos abaixo para colocá-los na carroceria antes de sair para a rota.</p>
+              <span class="menu-kicker" id="cargo-kicker">SEDE • CARREGAMENTO DA FROTA</span>
+              <h2 id="cargo-title">Carregue sua Van</h2>
+              <p id="cargo-subtitle">Escolha 1 categoria de carga para carregar o veículo inteiro de uma só vez (sem misturar tipos).</p>
             </div>
-            <div class="cargo-counter" id="cargo-counter">0 / 4</div>
+            <div class="cargo-header-right">
+              <div class="cargo-counter" id="cargo-counter">0 / 4</div>
+              <button class="shop-close-btn" id="btn-close-cargo" title="Fechar janela de carregamento">✕</button>
+            </div>
           </div>
 
-          <!-- Open rear truck cargo bay visualization -->
+          <!-- Open rear vehicle cargo bay visualization (adapts to Van / Caminhão Médio / Carreta) -->
           <div class="truck-rear-stage">
             <div class="truck-door truck-door-left"></div>
             <div class="truck-bay">
-              <div class="truck-bay-roof">VAN #01 — BAÚ ABERTO</div>
-              <div class="truck-slots" id="truck-slots">
-                <div class="truck-slot" data-slot="0"><span>Vazio</span></div>
-                <div class="truck-slot" data-slot="1"><span>Vazio</span></div>
-                <div class="truck-slot" data-slot="2"><span>Vazio</span></div>
-                <div class="truck-slot" data-slot="3"><span>Vazio</span></div>
-              </div>
+              <div class="truck-bay-roof" id="truck-bay-roof">VAN — BAÚ ABERTO</div>
+              <div class="truck-slots" id="truck-slots"></div>
               <div class="truck-bumper">
                 <span class="taillight"></span>
-                <span class="plate">BA-LA-01</span>
+                <span class="plate" id="truck-plate">BA-LA-01</span>
                 <span class="taillight"></span>
               </div>
             </div>
             <div class="truck-door truck-door-right"></div>
           </div>
 
-          <!-- 4 clickable products -->
+          <!-- 4 homogeneous cargo category contracts -->
           <div class="cargo-products-grid" id="cargo-products-grid"></div>
 
           <div class="cargo-modal-footer">
-            <span class="cargo-hint" id="cargo-hint">Clique nos 4 produtos para carregar o caminhão</span>
+            <span class="cargo-hint" id="cargo-hint">Selecione uma categoria de carga para preencher o veículo</span>
             <button class="delivery-action-btn cargo-start-btn" id="btn-start-route" disabled>
-              🚚 Iniciar Rota (0/4)
+              🚚 Iniciar Rota
             </button>
           </div>
+        </div>
+      </div>
+
+      <!-- Delivery Handover Cutscene Modal (Parcel or Letter/Document) -->
+      <div class="delivery-anim-backdrop hidden" id="delivery-anim-modal" aria-live="polite">
+        <div class="delivery-anim-card">
+          <span class="menu-kicker" id="anim-kicker">ENTREGA EM ANDAMENTO</span>
+          <h3 id="anim-title">Entregando encomenda...</h3>
+
+          <!-- Simple stylized animated SVG characters handing over parcel or letter -->
+          <div class="delivery-scene" id="delivery-scene">
+            <div class="scene-ground"></div>
+            <div class="scene-house-wall">
+              <div class="scene-door-frame">
+                <div class="scene-door-leaf"></div>
+              </div>
+            </div>
+
+            <!-- Driver character (simple low-poly/flat silhouette) -->
+            <div class="char-driver">
+              <div class="char-cap" id="anim-driver-cap"></div>
+              <div class="char-head"></div>
+              <div class="char-torso" id="anim-driver-torso"></div>
+              <div class="char-arm-driver"></div>
+              <div class="char-legs"></div>
+            </div>
+
+            <!-- Handed-over item: switches between parcel box and letter/document -->
+            <div class="handover-item handover-parcel" id="anim-item-parcel">
+              <div class="parcel-tape"></div>
+            </div>
+            <div class="handover-item handover-letter hidden" id="anim-item-letter">
+              <div class="letter-flap"></div>
+              <div class="letter-lines"></div>
+            </div>
+
+            <!-- Recipient character appearing at the opened door -->
+            <div class="char-recipient">
+              <div class="char-head"></div>
+              <div class="char-torso recipient-torso"></div>
+              <div class="char-arm-recipient"></div>
+              <div class="char-legs"></div>
+            </div>
+
+            <div class="scene-reward-pop" id="anim-reward-pop">+€ 45</div>
+          </div>
+
+          <div class="delivery-progress-wrap">
+            <div class="delivery-progress-bar" id="anim-progress-bar"></div>
+          </div>
+          <p class="anim-caption" id="anim-caption">Entregando caixa na porta...</p>
         </div>
       </div>
 
@@ -143,12 +221,14 @@
             <span class="dot" id="hud-company-dot"></span>
             <div>
               <h1 id="hud-company-name">Albuera Express</h1>
-              <p class="subtitle">La Albuera • Van #01</p>
+              <p class="subtitle" id="hud-vehicle-subtitle">La Albuera • Furgão (Baú Carga Seca)</p>
             </div>
             <div class="company-wallet">
               <span class="wallet-money" id="wallet-money">€ 0</span>
               <span class="wallet-deliveries" id="wallet-deliveries">0 entregas</span>
             </div>
+            <button class="hud-shop-btn" id="btn-open-shop" title="Abrir Loja de Equipamentos (Tecla L)">🏪 Loja</button>
+            <button class="hud-base-btn" id="btn-open-base-upgrade" title="Evoluir Sede e Vagas">🏢 Nv. 1</button>
             <button class="hud-menu-btn" id="btn-open-menu" title="Voltar ao Menu Principal">☰</button>
           </div>
           <div class="stats-pill" id="map-stats">Carregando malha OSM...</div>
@@ -162,6 +242,9 @@
             <button class="speed-btn" data-speed="2">2x</button>
             <button class="speed-btn" data-speed="5">5x</button>
             <button class="speed-btn" data-speed="10">10x</button>
+            <button class="speed-btn" data-speed="25">25x</button>
+            <button class="speed-btn" data-speed="50">50x</button>
+            <button class="speed-btn dev-money-btn" id="btn-dev-money" title="Adicionar € 10.000 para testes">+€10k</button>
           </div>
           <div class="camera-switcher" role="group" aria-label="Modo de câmera">
             <button class="cam-btn active" data-cam="overview" title="Visão de cima (Tecla 1)">🗺️ Mapa</button>
@@ -173,6 +256,17 @@
           </div>
           <div class="zoom-readout" id="camera-readout">Alt: — m • Incl: —°</div>
         </aside>
+
+        <!-- Centered Base HQ Load Prompt (same size & prominence as the delivery card) -->
+        <section class="delivery-card hidden" id="base-load-card" aria-live="polite">
+          <div class="delivery-card-head">
+            <span class="delivery-badge" id="base-load-badge">SEDE • VAGA #01</span>
+            <span class="delivery-reward" id="base-load-cap">800 kg</span>
+          </div>
+          <h2 id="base-load-title">Iberia Urban 120</h2>
+          <p id="base-load-subtitle">Estacionado no pátio da Sede. Carregue a carga para iniciar a próxima rota.</p>
+          <button class="delivery-action-btn" id="btn-open-cargo-load">📦 Carregar Van</button>
+        </section>
 
         <!-- Interactive delivery prompt (Knock on door / Sign document) -->
         <section class="delivery-card hidden" id="delivery-card" aria-live="polite">
@@ -190,6 +284,7 @@
 
         <footer class="hud-bottom-left">
           <div class="controls-hint">
+            <span><kbd>L</kbd> Loja</span>
             <span><kbd>1/2/3</kbd> Câmeras</span>
             <span><kbd>[ / ]</kbd> Velocidade</span>
             <span><kbd>Arrastar Esq.</kbd> Mover</span>
@@ -204,6 +299,38 @@
       <div class="hud-bottom-right">
         <div class="attribution">© OpenStreetMap contributors</div>
       </div>
+
+      <!-- Guided Tutorial Mentor Widget + Dynamic Pointer Arrow -->
+      <div class="tutorial-arrow hidden" id="tutorial-arrow" aria-hidden="true">
+        <svg viewBox="0 0 44 52" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path
+            d="M22 4V38M22 38L8 24M22 38L36 24"
+            stroke="#fbbf24"
+            stroke-width="6.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </div>
+
+      <aside class="tutorial-widget hidden" id="tutorial-widget" aria-live="polite">
+        <div class="tutorial-bubble">
+          <div class="tutorial-bubble-head">
+            <span class="tutorial-badge" id="tutorial-badge">TUTORIAL • 1/7</span>
+            <button class="tutorial-skip-btn" id="btn-tutorial-skip" type="button">Pular</button>
+          </div>
+          <h4 id="tutorial-title">Crie sua Transportadora</h4>
+          <p id="tutorial-text">É hora de criar a sua empresa!</p>
+          <button class="tutorial-finish-btn hidden" id="btn-tutorial-finish" type="button">
+            Entendi, vamos lá!
+          </button>
+        </div>
+        <img
+          class="tutorial-mentor-img"
+          src="/characters/mentor.png"
+          alt="Mentor da Transportadora"
+        />
+      </aside>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

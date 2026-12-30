@@ -8,6 +8,15 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {
+  BASE_HQ_LEVELS,
+  canVehicleCarry,
+  CARGO_CATEGORIES,
+  STARTER_VEHICLE,
+  VEHICLE_CATALOG,
+  type BaseHqLevel,
+  type CargoCategory,
+} from '../src/types/logistics.ts';
 import type { RegionMapData } from '../src/types/map.ts';
 import {
   findClearBuildingSpot,
@@ -15,7 +24,14 @@ import {
   type PlacedBuildingFootprint,
 } from '../src/world/BuildingPlacement.ts';
 import { getBuildingRadius, LOCATION_SEEDS } from '../src/world/DeliveryLocationsConfig.ts';
+import { DeliverySystem } from '../src/world/DeliverySystem.ts';
 import { RoadPathfinder } from '../src/world/RoadPathfinder.ts';
+import {
+  DECORATIVE_HOUSE_RADIUS,
+  DECORATIVE_HOUSE_SEEDS,
+  resolveDecorativeHouses,
+} from '../src/world/TownHousesBuilder.ts';
+import { createVehicleModel } from '../src/world/VehicleModelFactory.ts';
 
 async function main() {
   const mapFile = path.resolve('public', 'maps', 'la-albuera.json');
@@ -93,6 +109,146 @@ async function main() {
       }
     }
   }
+
+  // Validate decorative town houses against all roads, waterways, and other buildings
+  const decorativeHouses = resolveDecorativeHouses(region, placed);
+  console.log(`\nValidating ${decorativeHouses.length}/${DECORATIVE_HOUSE_SEEDS.length} decorative houses...`);
+  if (decorativeHouses.length < DECORATIVE_HOUSE_SEEDS.length) {
+    errors.push(
+      `Only placed ${decorativeHouses.length} of ${DECORATIVE_HOUSE_SEEDS.length} decorative houses safely.`,
+    );
+  }
+  const allFootprints: PlacedBuildingFootprint[] = [...placed];
+  for (const h of decorativeHouses) {
+    const clearance = measureRoadAndWaterClearance(region, h.x, h.z, DECORATIVE_HOUSE_RADIUS);
+    if (clearance.minClearance < 2.0) {
+      errors.push(
+        `[${h.id}] Too close to road/water "${clearance.nearestRoadName}" (clearance = ${clearance.minClearance.toFixed(2)} m).`,
+      );
+    }
+    for (const other of allFootprints) {
+      const dist = Math.hypot(h.x - other.x, h.z - other.z);
+      const minAllowed = DECORATIVE_HOUSE_RADIUS + other.radius + 2.0;
+      if (dist < minAllowed) {
+        errors.push(`[${h.id}] Overlaps "${other.name}" (dist = ${dist.toFixed(2)} m < ${minAllowed.toFixed(2)} m).`);
+      }
+    }
+    allFootprints.push({
+      id: h.id,
+      name: h.id,
+      x: h.x,
+      z: h.z,
+      radius: DECORATIVE_HOUSE_RADIUS,
+      nodeId: -1,
+    });
+  }
+  console.log(`  ✓ All ${decorativeHouses.length} decorative houses are clear of roads, waterways, and other buildings.`);
+
+  // Validate vehicle, implement & cargo category rules + 3D model construction
+  console.log('\nValidating vehicle catalog, implements & cargo categories...');
+  const allCargoCategories = Object.keys(CARGO_CATEGORIES) as CargoCategory[];
+  for (const cat of allCargoCategories) {
+    const supported = VEHICLE_CATALOG.some((v) => canVehicleCarry(v, cat));
+    if (!supported) {
+      errors.push(`Cargo category "${cat}" has no compatible vehicle/implement in VEHICLE_CATALOG.`);
+    }
+  }
+  if (!canVehicleCarry(STARTER_VEHICLE, 'carga_seca')) {
+    errors.push('Starter Furgão must support carga_seca.');
+  }
+  for (const restricted of ['refrigerado', 'granel', 'perigosos', 'carga_viva', 'container'] as CargoCategory[]) {
+    if (canVehicleCarry(STARTER_VEHICLE, restricted)) {
+      errors.push(`Starter Furgão (bau_seco) should NOT accept "${restricted}".`);
+    }
+  }
+  for (const spec of VEHICLE_CATALOG) {
+    const built = createVehicleModel(spec.category, spec.implement);
+    if (built.exterior.children.length === 0) {
+      errors.push(`3D model for "${spec.id}" produced an empty mesh group.`);
+    }
+  }
+  console.log(
+    `  ✓ Verified ${allCargoCategories.length} cargo categories and ${VEHICLE_CATALOG.length} 3D vehicle+implement models (starter restricted to Furgão Carga Seca).`,
+  );
+
+  // Validate cargo rotation, price fluctuation, and parcel/letter animation coverage
+  console.log('\nValidating cargo rotation & market price fluctuation...');
+  const sim = new DeliverySystem(region, () => {});
+  const testVehicles = [
+    VEHICLE_CATALOG.find((v) => v.implement === 'bau_seco')!,
+    VEHICLE_CATALOG.find((v) => v.implement === 'refrigerado')!,
+    VEHICLE_CATALOG.find((v) => v.implement === 'carroceria')!,
+    VEHICLE_CATALOG.find((v) => v.implement === 'tanque')!,
+    VEHICLE_CATALOG.find((v) => v.implement === 'container')!,
+  ];
+
+  let sawParcelAnim = false;
+  let sawLetterAnim = false;
+
+  for (const veh of testVehicles) {
+    sim.restoreProgress(0, 0);
+    sim.setActiveVehicle(veh);
+    const round1 = sim.getCargoLoadOptions();
+    if (round1.length !== 4) {
+      errors.push(`[${veh.id}] Expected 4 cargo options, got ${round1.length}.`);
+      continue;
+    }
+    for (const opt of round1) {
+      if (opt.priceDeltaPct < -20 || opt.priceDeltaPct > 35) {
+        errors.push(`[${veh.id}/${opt.id}] Price fluctuation ${opt.priceDeltaPct}% out of [-20, 35] range.`);
+      }
+      if (opt.animationKind === 'parcel') sawParcelAnim = true;
+      if (opt.animationKind === 'letter') sawLetterAnim = true;
+    }
+    const chosen = round1[0];
+    sim.startRoute(chosen);
+    const round2 = sim.refreshCargoOfferings();
+    if (round2.length !== 4) {
+      errors.push(`[${veh.id}] Expected 4 rotated cargo options in round 2, got ${round2.length}.`);
+    }
+    if (round2.some((o) => o.id === chosen.id)) {
+      errors.push(`[${veh.id}] Cargo "${chosen.id}" was NOT rotated out on the next round.`);
+    }
+  }
+
+  if (!sawParcelAnim || !sawLetterAnim) {
+    errors.push(`Expected both parcel and letter delivery animations (parcel=${sawParcelAnim}, letter=${sawLetterAnim}).`);
+  }
+
+  // Validate realistic cargo-to-destination matching (never send livestock/bulk/hazardous/container to a regular house!)
+  for (const veh of testVehicles) {
+    sim.restoreProgress(0, 0);
+    sim.setActiveVehicle(veh);
+    const opts = sim.refreshCargoOfferings();
+    for (const opt of opts) {
+      const forbiddenInHouse = ['granel', 'carga_viva', 'perigosos', 'container'].includes(opt.cargoCategory);
+      if (forbiddenInHouse && opt.allowedDestinations.includes('house')) {
+        errors.push(`[${opt.id}] Cargo category "${opt.cargoCategory}" must NEVER route to regular houses.`);
+      }
+    }
+  }
+
+  // Validate 9-level Base HQ progression (1..3 vans, 4..6 mediums, 7..9 heavy carretas)
+  const expectedSlots: Record<BaseHqLevel, [number, number, number]> = {
+    1: [1, 0, 0],
+    2: [2, 0, 0],
+    3: [3, 0, 0],
+    4: [3, 1, 0],
+    5: [3, 2, 0],
+    6: [3, 3, 0],
+    7: [3, 3, 1],
+    8: [3, 3, 2],
+    9: [3, 3, 3],
+  };
+  for (const lvl of [1, 2, 3, 4, 5, 6, 7, 8, 9] as BaseHqLevel[]) {
+    const info = BASE_HQ_LEVELS[lvl];
+    const [ev, em, eh] = expectedSlots[lvl];
+    if (info.vanSlots !== ev || info.mediumSlots !== em || info.heavySlots !== eh) {
+      errors.push(`Base HQ Level ${lvl} has wrong slots: got (${info.vanSlots},${info.mediumSlots},${info.heavySlots}).`);
+    }
+    sim.setBaseLevel(lvl);
+  }
+  console.log('  ✓ Verified cargo rotation, price fluctuation, logical destinations (no sheep to houses!), and 9-level Base HQ progression.');
 
   if (errors.length > 0) {
     console.error('\nBuilding validation FAILED:');

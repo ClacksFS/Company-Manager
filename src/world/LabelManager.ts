@@ -43,7 +43,8 @@ export class LabelManager {
   public addDeliveryLocations(locations: DeliveryLocation[]): void {
     for (const loc of locations) {
       const el = document.createElement('div');
-      const icon = loc.kind === 'base' ? '🏢' : loc.kind === 'house' ? '🏠' : '🏭';
+      const icon =
+        loc.kind === 'base' ? '🏢' : loc.kind === 'house' ? '🏠' : loc.kind === 'farm' ? '🚜' : '🏭';
       el.className = `map-label location-pin location-${loc.kind}`;
       el.textContent = `${icon} ${loc.name}`;
       this.container.appendChild(el);

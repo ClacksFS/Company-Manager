@@ -1,8 +1,17 @@
 import * as THREE from 'three';
-import type { RegionMapData } from '../types/map';
-import { findClearBuildingSpot, type PlacedBuildingFootprint } from './BuildingPlacement';
-import { getBuildingRadius, LOCATION_SEEDS, type LocationKind } from './DeliveryLocationsConfig';
-import { RoadPathfinder } from './RoadPathfinder';
+import {
+  BASE_HQ_LEVELS,
+  canVehicleCarry,
+  STARTER_VEHICLE,
+  type BaseHqLevel,
+  type CargoCategory,
+  type FleetVehicleSpec,
+} from '../types/logistics.ts';
+import type { RegionMapData } from '../types/map.ts';
+import { findClearBuildingSpot, type PlacedBuildingFootprint } from './BuildingPlacement.ts';
+import { getBuildingRadius, LOCATION_SEEDS, type LocationKind } from './DeliveryLocationsConfig.ts';
+import { RoadPathfinder } from './RoadPathfinder.ts';
+import { createVehicleModel } from './VehicleModelFactory.ts';
 
 export type { LocationKind };
 
@@ -20,14 +29,24 @@ export interface DeliveryLocation {
 
 export type VanState = 'waiting_load_at_base' | 'driving' | 'arrived_delivery' | 'delivering';
 
-export interface CargoOrder {
+export type DeliveryAnimationKind = 'parcel' | 'letter';
+export type DestinationKind = 'house' | 'company' | 'farm';
+
+export interface CargoLoadOption {
   id: string;
-  productName: string;
+  label: string;
+  description: string;
   icon: string;
-  weightKg: number;
-  destinationName: string;
-  destinationKind: 'house' | 'company';
-  reward: number;
+  cargoCategory: CargoCategory;
+  animationKind: DeliveryAnimationKind;
+  allowedDestinations: DestinationKind[];
+  destinationSummary: string;
+  totalWeightKg: number;
+  baseRewardPerStop: number;
+  priceDeltaPct: number; // e.g. +24 or -12
+  rewardPerStop: number;
+  totalReward: number;
+  stopsCount: number;
 }
 
 export interface VanCameraAnchor {
@@ -72,41 +91,157 @@ function getSpeedForHighway(highway: string): number {
   }
 }
 
-function createLocationBuilding(kind: LocationKind): {
+function createBaseHqModel(
+  level: BaseHqLevel,
+  accentColorHex: string,
+  drivewayLength = 12,
+): { group: THREE.Group; accentMat: THREE.MeshLambertMaterial } {
+  const g = new THREE.Group();
+  const info = BASE_HQ_LEVELS[level];
+  const accentMat = new THREE.MeshLambertMaterial({ color: accentColorHex });
+
+  // Yard scales cleanly across tiers while staying inside the reserved 42m x 30m Level 9 footprint
+  const yardW = level >= 7 ? 40 : level >= 4 ? 32 : 22;
+  const yardD = level >= 7 ? 28 : level >= 4 ? 22 : 17;
+
+  const yard = new THREE.Mesh(
+    new THREE.BoxGeometry(yardW, 0.28, yardD),
+    new THREE.MeshLambertMaterial({ color: 0x525b68 }),
+  );
+  yard.position.y = 0.14;
+  g.add(yard);
+
+  // Paved access driveway connecting the front of the HQ yard cleanly up to the street edge
+  const driveLen = Math.max(4, drivewayLength - yardD * 0.5 - 3.6);
+  const driveway = new THREE.Mesh(
+    new THREE.BoxGeometry(7.2, 0.22, driveLen),
+    new THREE.MeshLambertMaterial({ color: 0x4b5360 }),
+  );
+  driveway.position.set(0, 0.11, yardD * 0.5 + driveLen * 0.5);
+  g.add(driveway);
+
+  // Perimeter curb
+  const curbMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+  const curbBack = new THREE.Mesh(new THREE.BoxGeometry(yardW + 0.4, 0.45, 0.45), curbMat);
+  curbBack.position.set(0, 0.24, -yardD * 0.5);
+  g.add(curbBack);
+  const curbLeft = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, yardD + 0.4), curbMat);
+  curbLeft.position.set(-yardW * 0.5, 0.24, 0);
+  g.add(curbLeft);
+  const curbRight = curbLeft.clone();
+  curbRight.position.x = yardW * 0.5;
+  g.add(curbRight);
+
+  // Main warehouse + office at the rear (-Z)
+  const whW = level >= 7 ? 24 : level >= 4 ? 19 : 13;
+  const whH = level >= 7 ? 5.8 : level >= 4 ? 5.2 : 4.5;
+  const whZ = -yardD * 0.5 + 4.4;
+
+  const warehouse = new THREE.Mesh(
+    new THREE.BoxGeometry(whW, whH, 6.8),
+    new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }),
+  );
+  warehouse.position.set(-3.2, whH * 0.5 + 0.28, whZ);
+  g.add(warehouse);
+
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(whW + 0.2, 0.9, 7.0), accentMat);
+  stripe.position.set(-3.2, whH - 0.1, whZ);
+  g.add(stripe);
+
+  const officeH = level >= 4 ? 4.4 : 3.3;
+  const officeX = -3.2 + whW * 0.5 + 3.4;
+  const office = new THREE.Mesh(
+    new THREE.BoxGeometry(5.8, officeH, 5.4),
+    new THREE.MeshLambertMaterial({ color: 0xf1f5f9 }),
+  );
+  office.position.set(officeX, officeH * 0.5 + 0.28, whZ);
+  g.add(office);
+
+  const officeStripe = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.55, 5.6), accentMat);
+  officeStripe.position.set(officeX, officeH + 0.02, whZ);
+  g.add(officeStripe);
+
+  const officeWin = new THREE.Mesh(
+    new THREE.BoxGeometry(3.8, 1.2, 0.2),
+    new THREE.MeshLambertMaterial({ color: 0x38bdf8 }),
+  );
+  officeWin.position.set(officeX, 2.2, whZ + 2.75);
+  g.add(officeWin);
+
+  // Loading roll-up doors
+  const doorMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+  const doorCount = level >= 7 ? 3 : 2;
+  for (let i = 0; i < doorCount; i++) {
+    const dx = -3.2 - (doorCount - 1) * 2.8 + i * 5.6;
+    const door = new THREE.Mesh(new THREE.BoxGeometry(3.6, 3.0, 0.25), doorMat);
+    door.position.set(dx, 1.75, whZ + 3.45);
+    g.add(door);
+  }
+
+  // Helper to paint parking bays
+  const drawBays = (
+    count: number,
+    startX: number,
+    bayW: number,
+    bayLen: number,
+    centerZ: number,
+    lineHex: number,
+    stopperHex: number,
+  ) => {
+    if (count <= 0) return;
+    const lineMat = new THREE.MeshBasicMaterial({ color: lineHex });
+    const stopperMat = new THREE.MeshLambertMaterial({ color: stopperHex });
+    for (let i = 0; i <= count; i++) {
+      const lx = startX + i * bayW;
+      const line = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, bayLen), lineMat);
+      line.position.set(lx, 0.3, centerZ);
+      g.add(line);
+    }
+    for (let i = 0; i < count; i++) {
+      const cx = startX + (i + 0.5) * bayW;
+      const stopper = new THREE.Mesh(new THREE.BoxGeometry(bayW * 0.72, 0.14, 0.34), stopperMat);
+      stopper.position.set(cx, 0.34, centerZ - bayLen * 0.5 + 0.45);
+      g.add(stopper);
+    }
+  };
+
+  // 1) Van bays (1..3) on the front-left of the yard
+  const vanStartX = -yardW * 0.5 + 1.6;
+  const vanZ = yardD * 0.5 - 4.2;
+  drawBays(info.vanSlots, vanStartX, 4.4, 6.4, vanZ, 0xf8fafc, 0xfacc15);
+
+  // 2) Medium Truck bays (1..3, unlocked at Level 4..6) on the right side
+  if (info.mediumSlots > 0) {
+    const medStartX = vanStartX + 3 * 4.4 + 1.8;
+    const medZ = yardD * 0.5 - 5.4;
+    drawBays(info.mediumSlots, medStartX, 5.2, 8.8, medZ, 0xfbbf24, 0xf97316);
+  }
+
+  // 3) Heavy Carreta bays (1..3, unlocked at Level 7..9) along the dedicated wide lane
+  if (info.heavySlots > 0) {
+    const heavyStartX = -yardW * 0.5 + 2.2;
+    const heavyZ = whZ + 9.2;
+    drawBays(info.heavySlots, heavyStartX, 6.0, 12.2, heavyZ, 0x38bdf8, 0x0ea5e9);
+  }
+
+  return { group: g, accentMat };
+}
+
+function createLocationBuilding(
+  kind: LocationKind,
+  baseLevel: BaseHqLevel = 1,
+  drivewayLength = 12,
+): {
   group: THREE.Group;
   accentMat?: THREE.MeshLambertMaterial;
 } {
-  const g = new THREE.Group();
-  let accentMat: THREE.MeshLambertMaterial | undefined;
-
   if (kind === 'base') {
-    // Simple depot building (customizable company accent stripe)
-    const pad = new THREE.Mesh(
-      new THREE.BoxGeometry(16, 0.3, 12),
-      new THREE.MeshLambertMaterial({ color: 0x64748b }),
-    );
-    pad.position.y = 0.15;
-    g.add(pad);
+    return createBaseHqModel(baseLevel, '#f59e0b', drivewayLength);
+  }
 
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(12, 4.4, 8),
-      new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }),
-    );
-    body.position.y = 2.4;
-    g.add(body);
+  const g = new THREE.Group();
 
-    accentMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.9, 8.2), accentMat);
-    stripe.position.y = 4.2;
-    g.add(stripe);
-
-    const door = new THREE.Mesh(
-      new THREE.BoxGeometry(4.2, 2.8, 0.3),
-      new THREE.MeshLambertMaterial({ color: 0x1e293b }),
-    );
-    door.position.set(0, 1.6, 4.05);
-    g.add(door);
-  } else if (kind === 'house') {
+  if (kind === 'house') {
     // Simple Extremadura white house with terracotta roof
     const body = new THREE.Mesh(
       new THREE.BoxGeometry(7.2, 3.6, 6.4),
@@ -129,6 +264,56 @@ function createLocationBuilding(kind: LocationKind): {
     );
     door.position.set(0, 1.1, 3.22);
     g.add(door);
+  } else if (kind === 'farm') {
+    // Rural farm compound: dirt yard + barn + grain silo + simple wooden corral
+    const dirtPad = new THREE.Mesh(
+      new THREE.BoxGeometry(18, 0.22, 14),
+      new THREE.MeshLambertMaterial({ color: 0xb89f78 }),
+    );
+    dirtPad.position.y = 0.11;
+    g.add(dirtPad);
+
+    const barn = new THREE.Mesh(
+      new THREE.BoxGeometry(9.2, 4.4, 6.6),
+      new THREE.MeshLambertMaterial({ color: 0xb84a39 }),
+    );
+    barn.position.set(-2.8, 2.35, -2.2);
+    g.add(barn);
+
+    const barnRoof = new THREE.Mesh(
+      new THREE.ConeGeometry(7.4, 2.2, 4),
+      new THREE.MeshLambertMaterial({ color: 0x7c3426 }),
+    );
+    barnRoof.rotation.y = Math.PI / 4;
+    barnRoof.position.set(-2.8, 5.6, -2.2);
+    g.add(barnRoof);
+
+    const barnDoor = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 2.8, 0.25),
+      new THREE.MeshLambertMaterial({ color: 0xf8fafc }),
+    );
+    barnDoor.position.set(-2.8, 1.55, 1.18);
+    g.add(barnDoor);
+
+    // Metallic grain silo
+    const silo = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.0, 2.0, 6.8, 12),
+      new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }),
+    );
+    silo.position.set(5.4, 3.55, -2.8);
+    g.add(silo);
+
+    // Simple wooden corral fence on front-right
+    const fenceMat = new THREE.MeshLambertMaterial({ color: 0x7c4a2d });
+    const f1 = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.9, 0.22), fenceMat);
+    f1.position.set(4.5, 0.6, 5.4);
+    g.add(f1);
+    const f2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.9, 5.4), fenceMat);
+    f2.position.set(7.5, 0.6, 2.8);
+    g.add(f2);
+    const f3 = f2.clone();
+    f3.position.x = 1.5;
+    g.add(f3);
   } else {
     // Simple commercial / company warehouse
     const pad = new THREE.Mesh(
@@ -160,83 +345,27 @@ function createLocationBuilding(kind: LocationKind): {
     g.add(dock);
   }
 
-  return { group: g, accentMat };
-}
-
-function createPlayerVanMesh(): {
-  root: THREE.Group;
-  exterior: THREE.Group;
-  paintMat: THREE.MeshLambertMaterial;
-} {
-  const root = new THREE.Group();
-  const exterior = new THREE.Group();
-  root.add(exterior);
-
-  const paintMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
-
-  // Cargo box + cab body (5.4m long x 2.2m wide x 2.4m tall, +Z is forward)
-  const cargo = new THREE.Mesh(
-    new THREE.BoxGeometry(2.25, 2.15, 3.6),
-    new THREE.MeshLambertMaterial({ color: 0xf8fafc }),
-  );
-  cargo.position.set(0, 1.45, -0.75);
-  exterior.add(cargo);
-
-  // Company color stripe along cargo
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.42, 3.64), paintMat);
-  stripe.position.set(0, 1.35, -0.75);
-  exterior.add(stripe);
-
-  // Cab front painted in company color
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.75, 1.75), paintMat);
-  cab.position.set(0, 1.25, 1.85);
-  exterior.add(cab);
-
-  // Windshield
-  const windshield = new THREE.Mesh(
-    new THREE.BoxGeometry(1.9, 0.72, 0.25),
-    new THREE.MeshLambertMaterial({ color: 0x1e293b }),
-  );
-  windshield.position.set(0, 1.65, 2.65);
-  exterior.add(windshield);
-
-  // Headlights
-  const lightMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-  const leftLight = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.22, 0.12), lightMat);
-  leftLight.position.set(-0.72, 0.85, 2.74);
-  exterior.add(leftLight);
-  const rightLight = leftLight.clone();
-  rightLight.position.x = 0.72;
-  exterior.add(rightLight);
-
-  // Simple dark wheels
-  const wheelMat = new THREE.MeshLambertMaterial({ color: 0x18181b });
-  const wheelGeom = new THREE.BoxGeometry(0.35, 0.65, 0.75);
-  const wheelPositions: [number, number, number][] = [
-    [-1.08, 0.38, 1.7],
-    [1.08, 0.38, 1.7],
-    [-1.08, 0.38, -1.5],
-    [1.08, 0.38, -1.5],
-  ];
-  for (const [wx, wy, wz] of wheelPositions) {
-    const w = new THREE.Mesh(wheelGeom, wheelMat);
-    w.position.set(wx, wy, wz);
-    exterior.add(w);
-  }
-
-  return { root, exterior, paintMat };
+  return { group: g };
 }
 
 export class DeliverySystem {
   public readonly group = new THREE.Group();
   public readonly locations: DeliveryLocation[] = [];
+  private activeVehicle: FleetVehicleSpec = STARTER_VEHICLE;
+  private baseLevel: BaseHqLevel = 1;
+  private companyColorHex = '#f59e0b';
+  private isInteriorMode = false;
   private readonly pathfinder: RoadPathfinder;
   private readonly baseLocation: DeliveryLocation;
   private readonly deliveryStops: DeliveryLocation[] = [];
+  private activeRouteStops: DeliveryLocation[] = [];
 
-  private readonly vanRoot: THREE.Group;
-  private readonly vanExterior: THREE.Group;
-  private readonly vanPaintMat: THREE.MeshLambertMaterial;
+  private readonly vanGroup = new THREE.Group();
+  private vanRoot: THREE.Group;
+  private vanExterior: THREE.Group;
+  private vanPaintMat: THREE.MeshLambertMaterial;
+  private readonly parkedFleetGroup = new THREE.Group();
+  private ownedVehicleSpecs: FleetVehicleSpec[] = [];
   private baseAccentMat: THREE.MeshLambertMaterial | null = null;
   private readonly targetBeacon: THREE.Mesh;
   private routeLine: THREE.Line | null = null;
@@ -254,8 +383,11 @@ export class DeliverySystem {
 
   private money = 0;
   private completedDeliveries = 0;
+  private activeCargoOption: CargoLoadOption | null = null;
+  private lastCompletedCargoId: string | null = null;
+  private currentOfferings: CargoLoadOption[] = [];
   private actionTimer = 0;
-  private readonly deliveryDuration = 1.15;
+  private readonly deliveryDuration = 1.9;
   private beaconPulse = 0;
 
   private readonly onSnapshot: (snap: DeliverySnapshot) => void;
@@ -284,7 +416,11 @@ export class DeliverySystem {
         nodeId,
       });
 
-      const built = createLocationBuilding(seed.kind);
+      const distToRoad = Math.hypot(
+        roadPos[0] - buildingPos[0],
+        roadPos[1] - buildingPos[1],
+      );
+      const built = createLocationBuilding(seed.kind, 1, distToRoad);
       const mesh = built.group;
       if (seed.kind === 'base' && built.accentMat) {
         this.baseAccentMat = built.accentMat;
@@ -324,23 +460,194 @@ export class DeliverySystem {
     this.targetBeacon.position.y = 0.42;
     this.group.add(this.targetBeacon);
 
-    // 3. Player Van #1 starts parked at Base HQ waiting for manual cargo loading
-    const van = createPlayerVanMesh();
+    // 3. Player starter vehicle (Furgão — Carga Seca) starts parked at Base HQ
+    const van = createVehicleModel(this.activeVehicle.category, this.activeVehicle.implement);
     this.vanRoot = van.root;
     this.vanExterior = van.exterior;
     this.vanPaintMat = van.paintMat;
-    this.group.add(this.vanRoot);
+    this.vanGroup.add(this.vanRoot);
+    this.group.add(this.vanGroup);
+
+    this.parkedFleetGroup.name = 'ParkedFleetVehicles';
+    this.group.add(this.parkedFleetGroup);
 
     this.currentTarget = this.baseLocation;
     this.parkAtBaseForLoading();
     this.emitSnapshot();
   }
 
+  public isRouteInProgress(): boolean {
+    return this.state !== 'waiting_load_at_base';
+  }
+
+  public setOwnedFleet(specs: FleetVehicleSpec[]): void {
+    this.ownedVehicleSpecs = [...specs];
+    this.rebuildParkedFleetMeshes();
+  }
+
+  /**
+   * Computes world position & yaw for a given category bay index (0..2) inside Base HQ.
+   */
+  private getBayWorldTransform(
+    category: FleetVehicleSpec['category'],
+    slotIndex: number,
+  ): { x: number; z: number; rotY: number } {
+    const yardW = this.baseLevel >= 7 ? 40 : this.baseLevel >= 4 ? 32 : 22;
+    const yardD = this.baseLevel >= 7 ? 28 : this.baseLevel >= 4 ? 22 : 17;
+    const whZ = -yardD * 0.5 + 4.4;
+    const vanStartX = -yardW * 0.5 + 1.6;
+    const idx = Math.max(0, Math.min(2, slotIndex));
+
+    let localX = vanStartX + (idx + 0.5) * 4.4;
+    let localZ = yardD * 0.5 - 4.2;
+
+    if (category === 'caminhao_medio' && this.baseLevel >= 4) {
+      localX = vanStartX + 3 * 4.4 + 1.8 + (idx + 0.5) * 5.2;
+      localZ = yardD * 0.5 - 5.4;
+    } else if (category === 'carreta' && this.baseLevel >= 7) {
+      localX = -yardW * 0.5 + 2.2 + (idx + 0.5) * 6.0;
+      localZ = whZ + 9.2;
+    }
+
+    const bayLocal = new THREE.Vector3(localX, 0.28, localZ);
+    const baseRotY = this.baseLocation.mesh.rotation.y;
+    bayLocal.applyAxisAngle(new THREE.Vector3(0, 1, 0), baseRotY);
+    return {
+      x: this.baseLocation.buildingPos[0] + bayLocal.x,
+      z: this.baseLocation.buildingPos[1] + bayLocal.z,
+      rotY: baseRotY,
+    };
+  }
+
+  /**
+   * Renders every owned vehicle that is currently idle at Base HQ in its own marked bay.
+   * The active vehicle is already rendered by `this.vanRoot` (parked in its bay when idle,
+   * or driving on the road when on a route).
+   */
+  private rebuildParkedFleetMeshes(): void {
+    while (this.parkedFleetGroup.children.length > 0) {
+      this.parkedFleetGroup.remove(this.parkedFleetGroup.children[0]);
+    }
+
+    const usedSlotsByCategory: Record<FleetVehicleSpec['category'], number> = {
+      furgao: 0,
+      caminhao_medio: 0,
+      carreta: 0,
+    };
+
+    for (const spec of this.ownedVehicleSpecs) {
+      const slotIdx = usedSlotsByCategory[spec.category];
+      usedSlotsByCategory[spec.category] += 1;
+
+      // Active vehicle is handled by `this.vanRoot` (moves out on routes, parks in its bay when idle)
+      if (spec.id === this.activeVehicle.id) {
+        if (this.state === 'waiting_load_at_base') {
+          const bay = this.getBayWorldTransform(spec.category, slotIdx);
+          this.vanRoot.position.set(bay.x, 0.3, bay.z);
+          this.headingRad = bay.rotY;
+          this.vanRoot.rotation.y = bay.rotY;
+          this.targetBeacon.position.set(bay.x, 0.42, bay.z);
+        }
+        continue;
+      }
+
+      const bay = this.getBayWorldTransform(spec.category, slotIdx);
+      const built = createVehicleModel(spec.category, spec.implement, this.companyColorHex);
+      built.root.position.set(bay.x, 0.3, bay.z);
+      built.root.rotation.y = bay.rotY;
+      this.parkedFleetGroup.add(built.root);
+    }
+  }
+
+  public setVehicleVisible(visible: boolean): void {
+    this.vanRoot.visible = visible;
+  }
+
+  public getActiveVehicle(): FleetVehicleSpec {
+    return this.activeVehicle;
+  }
+
+  public setActiveVehicle(spec: FleetVehicleSpec): void {
+    this.activeVehicle = spec;
+
+    // Swap 3D vehicle model live while preserving position, heading, color, and interior visibility
+    const prevPos = this.vanRoot.position.clone();
+    const prevRotY = this.vanRoot.rotation.y;
+    this.vanGroup.remove(this.vanRoot);
+
+    const rebuilt = createVehicleModel(spec.category, spec.implement, this.companyColorHex);
+    this.vanRoot = rebuilt.root;
+    this.vanExterior = rebuilt.exterior;
+    this.vanPaintMat = rebuilt.paintMat;
+    this.vanExterior.visible = !this.isInteriorMode;
+    this.vanRoot.position.copy(prevPos);
+    this.vanRoot.rotation.y = prevRotY;
+    this.vanGroup.add(this.vanRoot);
+    this.lastCompletedCargoId = null;
+    if (this.state === 'waiting_load_at_base') {
+      this.parkAtBaseForLoading();
+    } else {
+      this.refreshCargoOfferings();
+      this.rebuildParkedFleetMeshes();
+    }
+    this.emitSnapshot();
+  }
+
+  public getBaseLevel(): BaseHqLevel {
+    return this.baseLevel;
+  }
+
+  public setBaseLevel(level: BaseHqLevel): void {
+    if (this.baseLevel === level) return;
+    this.baseLevel = level;
+    // Rebuild 3D Base HQ yard at the same position & rotation so new parking bays appear live
+    const prevMesh = this.baseLocation.mesh;
+    const pos = prevMesh.position.clone();
+    const rotY = prevMesh.rotation.y;
+    this.group.remove(prevMesh);
+
+    const distToRoad = Math.hypot(
+      this.baseLocation.roadPos[0] - this.baseLocation.buildingPos[0],
+      this.baseLocation.roadPos[1] - this.baseLocation.buildingPos[1],
+    );
+    const rebuilt = createBaseHqModel(level, this.companyColorHex, distToRoad);
+    rebuilt.group.position.copy(pos);
+    rebuilt.group.rotation.y = rotY;
+    this.baseLocation.mesh = rebuilt.group;
+    this.baseAccentMat = rebuilt.accentMat;
+    this.group.add(rebuilt.group);
+
+    if (this.state === 'waiting_load_at_base') {
+      this.parkAtBaseForLoading();
+    } else {
+      this.rebuildParkedFleetMeshes();
+    }
+    this.emitSnapshot();
+  }
+
   public setCompanyColor(hexColor: string): void {
+    this.companyColorHex = hexColor;
     this.vanPaintMat.color.set(hexColor);
     if (this.baseAccentMat) {
       this.baseAccentMat.color.set(hexColor);
     }
+    this.rebuildParkedFleetMeshes();
+  }
+
+  public addMoney(amount: number): void {
+    this.money = Math.max(0, this.money + amount);
+    this.emitSnapshot();
+  }
+
+  public spendMoney(amount: number): boolean {
+    if (this.money < amount) return false;
+    this.money -= amount;
+    this.emitSnapshot();
+    return true;
+  }
+
+  public getMoney(): number {
+    return this.money;
   }
 
   public restoreProgress(money: number, completedDeliveries: number): void {
@@ -354,31 +661,436 @@ export class DeliverySystem {
     return this.baseLocation.buildingPos;
   }
 
-  public getCargoOrders(): CargoOrder[] {
-    const products: Array<{ name: string; icon: string; kg: number }> = [
-      { name: 'Caixa de Encomendas', icon: '📦', kg: 18 },
-      { name: 'Palete de Azeite', icon: '🫒', kg: 140 },
-      { name: 'Eletrodoméstico', icon: '📺', kg: 32 },
-      { name: 'Suprimentos de Mercado', icon: '🛒', kg: 115 },
-    ];
-    return this.deliveryStops.map((stop, idx) => {
-      const p = products[idx % products.length];
-      return {
-        id: stop.id,
-        productName: p.name,
-        icon: p.icon,
-        weightKg: p.kg,
-        destinationName: stop.name,
-        destinationKind: stop.kind === 'house' ? 'house' : 'company',
-        reward: stop.reward,
-      };
-    });
+  public getCargoLoadOptions(): CargoLoadOption[] {
+    if (this.currentOfferings.length === 0) {
+      this.refreshCargoOfferings();
+    }
+    return this.currentOfferings;
   }
 
-  public startRoute(): void {
+  public getLastCompletedCargoId(): string | null {
+    return this.lastCompletedCargoId;
+  }
+
+  public refreshCargoOfferings(): CargoLoadOption[] {
+    const poolsByImplement: Record<
+      FleetVehicleSpec['implement'],
+      Array<{
+        id: string;
+        label: string;
+        description: string;
+        icon: string;
+        baseStopReward: number;
+        category: CargoCategory;
+        animationKind: DeliveryAnimationKind;
+        allowedDestinations: DestinationKind[];
+      }>
+    > = {
+      bau_seco: [
+        {
+          id: 'encomendas',
+          label: 'Encomendas',
+          description: 'Pacotes e entregas expressas em residências',
+          icon: '📦',
+          baseStopReward: 55,
+          category: 'carga_seca',
+          animationKind: 'parcel',
+          allowedDestinations: ['house'],
+        },
+        {
+          id: 'cartas',
+          label: 'Cartas & Documentos',
+          description: 'Correspondências registradas para casas e empresas',
+          icon: '✉️',
+          baseStopReward: 46,
+          category: 'carga_seca',
+          animationKind: 'letter',
+          allowedDestinations: ['house', 'company'],
+        },
+        {
+          id: 'supermercado',
+          label: 'Supermercado',
+          description: 'Reposição de mantimentos secos em mercados',
+          icon: '🛒',
+          baseStopReward: 78,
+          category: 'carga_seca',
+          animationKind: 'parcel',
+          allowedDestinations: ['company'],
+        },
+        {
+          id: 'eletrodomesticos',
+          label: 'Eletrodomésticos',
+          description: 'Aparelhos embalados para casas e lojas',
+          icon: '📺',
+          baseStopReward: 72,
+          category: 'carga_seca',
+          animationKind: 'parcel',
+          allowedDestinations: ['house', 'company'],
+        },
+        {
+          id: 'escritorio',
+          label: 'Material de Escritório',
+          description: 'Papelaria e suprimentos para empresas locais',
+          icon: '🗂️',
+          baseStopReward: 82,
+          category: 'carga_seca',
+          animationKind: 'letter',
+          allowedDestinations: ['company'],
+        },
+        {
+          id: 'vestuario',
+          label: 'Roupas & Calçados',
+          description: 'Entregas de vestuário para residências',
+          icon: '👕',
+          baseStopReward: 68,
+          category: 'carga_seca',
+          animationKind: 'parcel',
+          allowedDestinations: ['house'],
+        },
+        {
+          id: 'ferramentas',
+          label: 'Ferramentas & Peças',
+          description: 'Caixas de peças técnicas para empresas e fazendas',
+          icon: '🔧',
+          baseStopReward: 74,
+          category: 'carga_seca',
+          animationKind: 'parcel',
+          allowedDestinations: ['company', 'farm'],
+        },
+      ],
+      refrigerado: [
+        {
+          id: 'laticinios',
+          label: 'Laticínios',
+          description: 'Queijos e derivados resfriados para mercados',
+          icon: '🧀',
+          baseStopReward: 115,
+          category: 'refrigerado',
+          animationKind: 'parcel',
+          allowedDestinations: ['company'],
+        },
+        {
+          id: 'frutas',
+          label: 'Frutas Frescas',
+          description: 'Colheita refrigerada para comércios locais',
+          icon: '🍇',
+          baseStopReward: 120,
+          category: 'refrigerado',
+          animationKind: 'parcel',
+          allowedDestinations: ['company'],
+        },
+        {
+          id: 'carnes',
+          label: 'Carnes Resfriadas',
+          description: 'Cortes embalados para armazéns e mercados',
+          icon: '🥩',
+          baseStopReward: 138,
+          category: 'refrigerado',
+          animationKind: 'parcel',
+          allowedDestinations: ['company'],
+        },
+        {
+          id: 'farmaceuticos',
+          label: 'Fármacos Refrigerados',
+          description: 'Carga térmica sensível para empresas',
+          icon: '🧪',
+          baseStopReward: 158,
+          category: 'refrigerado',
+          animationKind: 'letter',
+          allowedDestinations: ['company'],
+        },
+        {
+          id: 'bebidas_frias',
+          label: 'Bebidas Geladas',
+          description: 'Lotes refrigerados para mercados locais',
+          icon: '🧊',
+          baseStopReward: 110,
+          category: 'refrigerado',
+          animationKind: 'parcel',
+          allowedDestinations: ['company'],
+        },
+        {
+          id: 'pescados',
+          label: 'Pescados Congelados',
+          description: 'Transporte rápido para armazéns comerciais',
+          icon: '🐟',
+          baseStopReward: 145,
+          category: 'refrigerado',
+          animationKind: 'parcel',
+          allowedDestinations: ['company'],
+        },
+      ],
+      carroceria: [
+        {
+          id: 'graos',
+          label: 'Grãos a Granel',
+          description: 'Sacas de trigo e cevada para fazendas',
+          icon: '🌾',
+          baseStopReward: 140,
+          category: 'granel',
+          animationKind: 'parcel',
+          allowedDestinations: ['farm'],
+        },
+        {
+          id: 'azeitonas',
+          label: 'Safra de Azeitonas',
+          description: 'Transporte agrícola entre fazendas e armazéns',
+          icon: '🫒',
+          baseStopReward: 132,
+          category: 'granel',
+          animationKind: 'parcel',
+          allowedDestinations: ['farm', 'company'],
+        },
+        {
+          id: 'racao',
+          label: 'Ração e Insumos',
+          description: 'Carga rural pesada direto para fazendas',
+          icon: '🚜',
+          baseStopReward: 150,
+          category: 'granel',
+          animationKind: 'parcel',
+          allowedDestinations: ['farm'],
+        },
+        {
+          id: 'carga_viva_ovinos',
+          label: 'Carga Viva (Ovinos)',
+          description: 'Transporte especializado de rebanho para fazendas',
+          icon: '🐑',
+          baseStopReward: 185,
+          category: 'carga_viva',
+          animationKind: 'letter',
+          allowedDestinations: ['farm'],
+        },
+        {
+          id: 'madeira',
+          label: 'Madeira & Cortiça',
+          description: 'Toras e pranchas para fazendas e armazéns',
+          icon: '🪵',
+          baseStopReward: 142,
+          category: 'granel',
+          animationKind: 'parcel',
+          allowedDestinations: ['farm', 'company'],
+        },
+        {
+          id: 'materiais_obra',
+          label: 'Materiais de Obra',
+          description: 'Paletes de tijolos e cimento para empresas e fazendas',
+          icon: '🧱',
+          baseStopReward: 148,
+          category: 'granel',
+          animationKind: 'parcel',
+          allowedDestinations: ['company', 'farm'],
+        },
+      ],
+      tanque: [
+        {
+          id: 'diesel',
+          label: 'Diesel Agrícola',
+          description: 'Abastecimento de combustível em fazendas',
+          icon: '⛽',
+          baseStopReward: 180,
+          category: 'perigosos',
+          animationKind: 'letter',
+          allowedDestinations: ['farm'],
+        },
+        {
+          id: 'fertilizante',
+          label: 'Fertilizante Líquido',
+          description: 'Produto químico agrícola para fazendas',
+          icon: '🧪',
+          baseStopReward: 192,
+          category: 'perigosos',
+          animationKind: 'letter',
+          allowedDestinations: ['farm'],
+        },
+        {
+          id: 'solventes',
+          label: 'Solventes Industriais',
+          description: 'Líquidos inflamáveis para armazéns comerciais',
+          icon: '☣️',
+          baseStopReward: 210,
+          category: 'perigosos',
+          animationKind: 'letter',
+          allowedDestinations: ['company'],
+        },
+        {
+          id: 'gas_glp',
+          label: 'Gás Liquefeito',
+          description: 'Carga perigosa para empresas e fazendas',
+          icon: '🔥',
+          baseStopReward: 205,
+          category: 'perigosos',
+          animationKind: 'letter',
+          allowedDestinations: ['company', 'farm'],
+        },
+        {
+          id: 'lubrificantes',
+          label: 'Óleos Lubrificantes',
+          description: 'Lote industrial a granel para empresas',
+          icon: '🛢️',
+          baseStopReward: 195,
+          category: 'perigosos',
+          animationKind: 'letter',
+          allowedDestinations: ['company'],
+        },
+        {
+          id: 'quimicos_agua',
+          label: 'Químicos de Tratamento',
+          description: 'Reagentes certificados para empresas',
+          icon: '⚗️',
+          baseStopReward: 215,
+          category: 'perigosos',
+          animationKind: 'letter',
+          allowedDestinations: ['company'],
+        },
+      ],
+      container: [
+        {
+          id: 'container_geral',
+          label: 'Container Carga Geral',
+          description: 'Container 20ft lacrado para armazéns',
+          icon: '📦',
+          baseStopReward: 260,
+          category: 'container',
+          animationKind: 'parcel',
+          allowedDestinations: ['company'],
+        },
+        {
+          id: 'container_industrial',
+          label: 'Container Industrial',
+          description: 'Maquinário pesado em container 40ft para empresas',
+          icon: '🏗️',
+          baseStopReward: 300,
+          category: 'container',
+          animationKind: 'parcel',
+          allowedDestinations: ['company'],
+        },
+        {
+          id: 'container_portuario',
+          label: 'Container Portuário',
+          description: 'Lote intermodal para centros comerciais',
+          icon: '🚢',
+          baseStopReward: 330,
+          category: 'container',
+          animationKind: 'letter',
+          allowedDestinations: ['company'],
+        },
+        {
+          id: 'container_expresso',
+          label: 'Container Expresso',
+          description: 'Operação prioritária para empresas',
+          icon: '🌍',
+          baseStopReward: 365,
+          category: 'container',
+          animationKind: 'parcel',
+          allowedDestinations: ['company'],
+        },
+        {
+          id: 'container_eletronicos',
+          label: 'Container Eletrônicos',
+          description: 'Importação lacrada para armazéns',
+          icon: '💻',
+          baseStopReward: 350,
+          category: 'container',
+          animationKind: 'parcel',
+          allowedDestinations: ['company'],
+        },
+        {
+          id: 'container_agricola',
+          label: 'Container Exportação Agro',
+          description: 'Produção regional para armazéns e fazendas',
+          icon: '🌾',
+          baseStopReward: 295,
+          category: 'container',
+          animationKind: 'letter',
+          allowedDestinations: ['company', 'farm'],
+        },
+      ],
+    };
+
+    const formatDestSummary = (kinds: DestinationKind[]): string => {
+      const labels: Record<DestinationKind, string> = {
+        house: '🏠 Casas',
+        company: '🏭 Empresas',
+        farm: '🚜 Fazendas',
+      };
+      return kinds.map((k) => labels[k]).join(' + ');
+    };
+
+    // Scale cargo weight and payout dynamically from the equipped vehicle's capacity & tier
+    const capacityRatio = this.activeVehicle.capacityKg / STARTER_VEHICLE.capacityKg;
+    const rewardMultiplier = Number(Math.pow(capacityRatio, 0.62).toFixed(2));
+    const fillFactorByOption = [0.68, 0.78, 0.86, 0.94];
+
+    const eligible = poolsByImplement[this.activeVehicle.implement].filter(
+      (item) =>
+        canVehicleCarry(this.activeVehicle, item.category) &&
+        item.id !== this.lastCompletedCargoId,
+    );
+
+    // Shuffle eligible pool (Fisher-Yates) and take 4 rotated categories
+    const shuffled = [...eligible];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    const picked = shuffled.slice(0, 4);
+
+    // Assign dynamic market price fluctuations (-20% to +35%) so every round feels fresh
+    this.currentOfferings = picked.map((item, idx) => {
+      const matchingStops = this.deliveryStops.filter((s) =>
+        item.allowedDestinations.includes(s.kind as DestinationKind),
+      );
+      const stopsCount = Math.max(1, matchingStops.length);
+      const baseRewardPerStop = Math.round(item.baseStopReward * rewardMultiplier);
+      const priceDeltaPct = Math.round(-20 + Math.random() * 55); // -20% .. +35%
+      const rewardPerStop = Math.max(15, Math.round(baseRewardPerStop * (1 + priceDeltaPct / 100)));
+      const totalWeightKg =
+        Math.round(
+          (this.activeVehicle.capacityKg * fillFactorByOption[idx % fillFactorByOption.length]) / 10,
+        ) * 10;
+
+      return {
+        id: item.id,
+        label: item.label,
+        description: item.description,
+        icon: item.icon,
+        cargoCategory: item.category,
+        animationKind: item.animationKind,
+        allowedDestinations: item.allowedDestinations,
+        destinationSummary: formatDestSummary(item.allowedDestinations),
+        totalWeightKg,
+        baseRewardPerStop,
+        priceDeltaPct,
+        rewardPerStop,
+        totalReward: rewardPerStop * stopsCount,
+        stopsCount,
+      };
+    });
+
+    return this.currentOfferings;
+  }
+
+  public getActiveCargoOption(): CargoLoadOption | null {
+    return this.activeCargoOption;
+  }
+
+  public startRoute(selectedCargo: CargoLoadOption): void {
     if (this.state !== 'waiting_load_at_base' || this.deliveryStops.length === 0) return;
+    this.activeCargoOption = selectedCargo;
+    this.lastCompletedCargoId = selectedCargo.id;
+
+    // Route ONLY to locations that logically accept this cargo type (house / company / farm)
+    const matched = this.deliveryStops.filter((stop) =>
+      selectedCargo.allowedDestinations.includes(stop.kind as DestinationKind),
+    );
+    this.activeRouteStops = matched.length > 0 ? matched : [...this.deliveryStops];
+
+    for (const stop of this.activeRouteStops) {
+      stop.reward = selectedCargo.rewardPerStop;
+    }
     this.stopIndex = 0;
-    this.startLeg(this.baseLocation.nodeId, this.deliveryStops[0]);
+    this.startLeg(this.baseLocation.nodeId, this.activeRouteStops[0]);
     this.emitSnapshot();
   }
 
@@ -388,18 +1100,27 @@ export class DeliverySystem {
     this.currentTarget = this.baseLocation;
     this.currentPath = [];
     this.rebuildRouteLine();
+    // Rotate available cargo offerings & market prices for the next round
+    this.refreshCargoOfferings();
 
-    const [rx, rz] = this.baseLocation.roadPos;
-    const [bx, bz] = this.baseLocation.buildingPos;
-    this.vanRoot.position.set(rx, 0.28, rz);
-    this.headingRad = Math.atan2(rx - bx, rz - bz);
+    // Park cleanly INSIDE the bay matching the equipped vehicle category & slot index
+    const sameCatBefore = this.ownedVehicleSpecs
+      .filter((s) => s.category === this.activeVehicle.category)
+      .findIndex((s) => s.id === this.activeVehicle.id);
+    const bay = this.getBayWorldTransform(this.activeVehicle.category, Math.max(0, sameCatBefore));
+
+    this.vanRoot.position.set(bay.x, 0.3, bay.z);
+    this.headingRad = bay.rotY;
     this.vanRoot.rotation.y = this.headingRad;
 
-    this.targetBeacon.position.set(rx, 0.42, rz);
+    this.targetBeacon.position.set(bay.x, 0.42, bay.z);
     (this.targetBeacon.material as THREE.MeshBasicMaterial).color.setHex(0x3b82f6);
+
+    this.rebuildParkedFleetMeshes();
   }
 
   public setInteriorMode(isInterior: boolean): void {
+    this.isInteriorMode = isInterior;
     // Hide the solid exterior mesh in interior mode so the camera looks cleanly through the HUD windshield
     this.vanExterior.visible = !isInterior;
   }
@@ -414,6 +1135,17 @@ export class DeliverySystem {
 
   public getLocations(): DeliveryLocation[] {
     return this.locations;
+  }
+
+  public getPlacedFootprints(): PlacedBuildingFootprint[] {
+    return this.locations.map((loc) => ({
+      id: loc.id,
+      name: loc.name,
+      x: loc.buildingPos[0],
+      z: loc.buildingPos[1],
+      radius: getBuildingRadius(loc.kind),
+      nodeId: loc.nodeId,
+    }));
   }
 
   public triggerDeliveryAction(): void {
@@ -504,12 +1236,13 @@ export class DeliverySystem {
     return Math.round(total);
   }
 
-  public update(dt: number): void {
-    // Allow accelerated dev simulation steps (up to 0.5s per frame) while keeping movement smooth
-    const clampedDt = Math.min(dt, 0.5);
+  public update(dt: number, realDt = dt): void {
+    // Support up to 50x Dev speed (2.5s sim step per frame) while keeping delivery cutscene visible
+    const clampedDt = Math.min(dt, 2.5);
+    const cutsceneDt = Math.min(dt, Math.max(realDt, 0.016) * 2.4);
 
     // Animate destination beacon
-    this.beaconPulse += clampedDt * 3.2;
+    this.beaconPulse += Math.min(realDt, 0.05) * 3.2;
     const scale = 1 + Math.sin(this.beaconPulse) * 0.16;
     this.targetBeacon.scale.set(scale, scale, 1);
 
@@ -517,7 +1250,7 @@ export class DeliverySystem {
       let stepDist = this.currentSpeed * clampedDt;
       let guard = 0;
 
-      while (stepDist > 0 && guard < 12) {
+      while (stepDist > 0 && guard < 60) {
         guard++;
         const left = this.segmentLength - this.segmentProgress;
         if (stepDist < left) {
@@ -545,7 +1278,7 @@ export class DeliverySystem {
 
       this.syncVanPosition(clampedDt);
     } else if (this.state === 'delivering') {
-      this.actionTimer += clampedDt;
+      this.actionTimer += cutsceneDt;
       if (this.actionTimer >= this.deliveryDuration) {
         // Complete delivery, credit reward, head to next stop (or return to base)
         this.money += this.currentTarget.reward;
@@ -553,8 +1286,8 @@ export class DeliverySystem {
 
         const prevNode = this.currentTarget.nodeId;
         this.stopIndex += 1;
-        if (this.stopIndex < this.deliveryStops.length) {
-          this.startLeg(prevNode, this.deliveryStops[this.stopIndex]);
+        if (this.stopIndex < this.activeRouteStops.length) {
+          this.startLeg(prevNode, this.activeRouteStops[this.stopIndex]);
         } else {
           this.stopIndex = -1;
           this.startLeg(prevNode, this.baseLocation);
@@ -615,7 +1348,7 @@ export class DeliverySystem {
       money: this.money,
       completedDeliveries: this.completedDeliveries,
       stopIndex: this.stopIndex,
-      totalStops: this.deliveryStops.length,
+      totalStops: this.activeRouteStops.length || this.deliveryStops.length,
       deliveryProgress,
     });
   }
