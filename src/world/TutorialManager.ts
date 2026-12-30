@@ -31,7 +31,7 @@ const TUTORIAL_STEPS: Record<TutorialStepId, TutorialStepConfig> = {
     badge: 'TUTORIAL • 2/8',
     title: 'Compre sua Primeira Van',
     message:
-      'Você começou com € 1.500 de capital. Clique em "Comprar" na primeira van (Iberia Urban 120) para iniciar sua frota.',
+      'Você começou com € 1.500 de capital. Clique em "Comprar" na primeira van (Stribo 210) para iniciar sua frota.',
     targetSelector: 'button[data-vehicle-id="starter-furgao-seco"]',
   },
   equip_vehicle: {

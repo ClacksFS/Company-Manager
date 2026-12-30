@@ -380,3 +380,127 @@ export function createStreetTreesMesh(
     },
   };
 }
+
+/**
+ * Adds lightweight wooden neighborhood fences (2 GPU InstancedMeshes total!) between nearby houses
+ * that don't cross any road or waterway, hidden above 320m altitude to keep FPS high.
+ */
+export function createNeighborhoodFencesMesh(
+  region: RegionMapData,
+  houseFootprints: PlacedBuildingFootprint[],
+): StreetTreesHandle {
+  const group = new THREE.Group();
+  group.name = 'NeighborhoodFences';
+
+  const postTransforms: Array<{ x: number; z: number; rotY: number }> = [];
+  const railTransforms: Array<{ x: number; z: number; rotY: number; len: number }> = [];
+  const usedPairs = new Set<string>();
+
+  for (let i = 0; i < houseFootprints.length; i++) {
+    const a = houseFootprints[i];
+    // Connect up to 3 nearby neighboring houses within 13m..46m for richer residential fencing
+    const neighbors: Array<{ idx: number; dist: number }> = [];
+    for (let j = i + 1; j < houseFootprints.length; j++) {
+      const b = houseFootprints[j];
+      const d = Math.hypot(b.x - a.x, b.z - a.z);
+      if (d >= 13 && d <= 46) {
+        neighbors.push({ idx: j, dist: d });
+      }
+    }
+    neighbors.sort((n1, n2) => n1.dist - n2.dist);
+
+    let connected = 0;
+    for (const nb of neighbors) {
+      if (connected >= 3) break;
+      const key = `${i}-${nb.idx}`;
+      if (usedPairs.has(key)) continue;
+
+      const b = houseFootprints[nb.idx];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const dist = nb.dist;
+      const ux = dx / dist;
+      const uz = dz / dist;
+
+      // Trim 5.4m from each house center so fence starts right outside each garden wall
+      const startX = a.x + ux * 5.4;
+      const startZ = a.z + uz * 5.4;
+      const span = dist - 10.8;
+      if (span < 3.0) continue;
+
+      // Ensure 25%, 50%, and 75% sample points stay clear of roads and waterways
+      let clear = true;
+      for (const frac of [0.25, 0.5, 0.75]) {
+        const sx = startX + ux * (span * frac);
+        const sz = startZ + uz * (span * frac);
+        if (measureRoadAndWaterClearance(region, sx, sz, 0.8).minClearance < 1.2) {
+          clear = false;
+          break;
+        }
+      }
+      if (!clear) continue;
+
+      usedPairs.add(key);
+      connected += 1;
+
+      const midX = startX + ux * (span * 0.5);
+      const midZ = startZ + uz * (span * 0.5);
+      const rotY = Math.atan2(ux, uz);
+      const postCount = Math.max(2, Math.floor(span / 2.6) + 1);
+      for (let p = 0; p < postCount; p++) {
+        const t = p / (postCount - 1);
+        postTransforms.push({
+          x: startX + ux * (span * t),
+          z: startZ + uz * (span * t),
+          rotY,
+        });
+      }
+      railTransforms.push({ x: midX, z: midZ, rotY, len: span });
+    }
+  }
+
+  const woodMat = new THREE.MeshLambertMaterial({ color: 0x8b6239 });
+  const postInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.14, 0.92, 0.14),
+    woodMat,
+    Math.max(1, postTransforms.length),
+  );
+  const railInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.08, 0.11, 1),
+    woodMat,
+    Math.max(1, railTransforms.length * 2),
+  );
+
+  const dummy = new THREE.Object3D();
+  postTransforms.forEach((p, i) => {
+    dummy.position.set(p.x, 0.46, p.z);
+    dummy.rotation.set(0, p.rotY, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    postInst.setMatrixAt(i, dummy.matrix);
+  });
+
+  let railIdx = 0;
+  for (const r of railTransforms) {
+    for (const ry of [0.34, 0.72]) {
+      dummy.position.set(r.x, ry, r.z);
+      dummy.rotation.set(0, r.rotY, 0);
+      dummy.scale.set(1, 1, r.len);
+      dummy.updateMatrix();
+      railInst.setMatrixAt(railIdx++, dummy.matrix);
+    }
+  }
+
+  postInst.count = postTransforms.length;
+  railInst.count = railIdx;
+  postInst.instanceMatrix.needsUpdate = true;
+  railInst.instanceMatrix.needsUpdate = true;
+  group.add(postInst, railInst);
+
+  return {
+    group,
+    updateLod(cameraPos: THREE.Vector3) {
+      group.visible = cameraPos.y <= 320;
+    },
+  };
+}

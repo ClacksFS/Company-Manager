@@ -179,18 +179,30 @@ export class LabelManager {
       });
     }
 
-    // 0. Prioritize Base HQ, active route target, and rural Farms; reveal companies on closer zoom
-    const showCompanyPins = cameraDistance < 1050;
+    // 0. True 3D camera-distance LOD for location labels so the map stays clean when zoomed out
+    const camPos = camera.position;
     for (let i = 0; i < this.locationEls.length; i++) {
       const item = this.locationEls[i];
-      const isPriority =
-        item.data.id === activeTargetId ||
-        item.data.kind === 'base' ||
-        item.data.kind === 'farm';
+      const isActiveTarget = item.data.id === activeTargetId;
+      const isPriority = isActiveTarget || item.data.kind === 'base';
 
-      if (!isPriority && !showCompanyPins) {
-        this.hideItem(item);
-        continue;
+      if (!isActiveTarget) {
+        const dx = item.worldPos.x - camPos.x;
+        const dy = item.worldPos.y - camPos.y;
+        const dz = item.worldPos.z - camPos.z;
+        const distSq = dx * dx + dy * dy + dz * dz;
+        const maxDist =
+          item.data.kind === 'base'
+            ? 650
+            : item.data.kind === 'farm'
+              ? 290
+              : item.data.kind === 'company'
+                ? 220
+                : 160; // house
+        if (distSq > maxDist * maxDist) {
+          this.hideItem(item);
+          continue;
+        }
       }
 
       this.projVec.copy(item.worldPos).project(camera);

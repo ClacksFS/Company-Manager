@@ -26,19 +26,16 @@
           <h1 class="menu-title">Company Manager</h1>
           <p class="menu-subtitle">La Albuera, Espanha — Comece com uma van e construa sua transportadora nas ruas reais da cidade.</p>
 
+          <div class="save-slots-list" id="save-slots-list"></div>
+
           <div class="menu-actions">
-            <button class="menu-btn menu-btn-primary" id="btn-new-company">🚚 Nova Empresa</button>
-            <button class="menu-btn menu-btn-secondary" id="btn-continue-company" disabled>
-              <span>▶️ Continuar</span>
-              <small id="continue-meta">Nenhum jogo salvo</small>
-            </button>
             <button class="menu-btn menu-btn-ghost" id="btn-open-settings">⚙️ Configurações</button>
           </div>
         </div>
 
         <!-- New Company Creation View -->
         <div class="menu-panel hidden" id="menu-create-view">
-          <span class="menu-kicker">NOVA TRANSPORTADORA</span>
+          <span class="menu-kicker" id="create-slot-kicker">NOVA TRANSPORTADORA • SLOT 1</span>
           <h2 class="menu-view-title">Crie sua Empresa</h2>
 
           <label class="field-label" for="company-name-input">Nome da transportadora</label>
@@ -115,7 +112,7 @@
             <div>
               <span class="menu-kicker" id="cargo-kicker">SEDE • CARREGAMENTO DA FROTA</span>
               <h2 id="cargo-title">Carregue sua Van</h2>
-              <p id="cargo-subtitle">Escolha 1 categoria de carga para carregar o veículo inteiro de uma só vez (sem misturar tipos).</p>
+              <p id="cargo-subtitle">Selecione um contrato aceito no Armazém da Sede para carregar no veículo. Contratos grandes podem exigir mais de uma viagem.</p>
             </div>
             <div class="cargo-header-right">
               <div class="cargo-counter" id="cargo-counter">0 / 4</div>
@@ -217,6 +214,164 @@
         </div>
       </div>
 
+      <!-- Contracts & City Demand Modal (Offers with short timer, HQ Warehouse with generous timer, City Stocks) -->
+      <div class="shop-modal-backdrop hidden" id="contracts-modal" role="dialog" aria-modal="true">
+        <div class="shop-modal contracts-modal">
+          <div class="shop-modal-header">
+            <div>
+              <span class="menu-kicker" id="contracts-kicker">CENTRAL DE CONTRATOS • LA ALBUERA</span>
+              <h2 id="contracts-title">Pedidos das Empresas</h2>
+              <p id="contracts-subtitle">Aceite contratos antes que expirem e entregue dentro do prazo para ganhar +5% de XP bônus.</p>
+            </div>
+            <div class="shop-header-right">
+              <div class="shop-balance" id="contracts-warehouse-pill">📦 Armazém: 0/5</div>
+              <button class="shop-close-btn" id="btn-close-contracts" title="Fechar contratos (Esc)">✕</button>
+            </div>
+          </div>
+
+          <div class="shop-tabs" role="tablist">
+            <button class="shop-tab contracts-tab active" data-contracts-tab="offers" id="tab-contracts-offers">📥 Ofertas (0)</button>
+            <button class="shop-tab contracts-tab" data-contracts-tab="warehouse" id="tab-contracts-warehouse">📦 Armazém da Sede (0)</button>
+            <button class="shop-tab contracts-tab" data-contracts-tab="stocks" id="tab-contracts-stocks">🏪 Estoque da Cidade</button>
+          </div>
+
+          <div class="shop-alert-box hidden" id="contracts-alert-box" role="alert"></div>
+          <div class="contracts-visit-bar">
+            <span>🛒 <b>Supermercado do Legit:</b> dirija até a loja para verificar se há contratos raros presenciais.</span>
+            <button type="button" class="contract-btn special" id="btn-visit-legit">🚗 Visitar Supermercado do Legit</button>
+          </div>
+          <div class="contracts-list" id="contracts-list"></div>
+        </div>
+      </div>
+
+      <!-- Large Fleet & Garages Strategic Map Modal (Central de Frota) -->
+      <div class="shop-modal-backdrop hidden" id="fleet-map-modal" role="dialog" aria-modal="true">
+        <div class="shop-modal fleet-map-modal">
+          <div class="shop-modal-header">
+            <div>
+              <span class="menu-kicker">GERENCIAMENTO DA TRANSPORTADORA • LA ALBUERA</span>
+              <h2>Central de Frota & Garagens</h2>
+              <p>Clique na Sede ou em qualquer uma das 5 garagens no mapa para ver opções, gerenciar vagas ou visitar com a câmera.</p>
+            </div>
+            <div class="shop-header-right">
+              <div class="shop-balance" id="fleet-map-summary">🚐 0 veículos • 🏠 0/5 garagens</div>
+              <button type="button" class="contract-btn" id="btn-open-drivers-from-fleet" title="Abrir Agência de Motoristas e Equipe">👥 Motoristas</button>
+              <button type="button" class="contract-btn special" id="btn-open-garage-upgrades-all" title="Abrir tela dedicada de compra e upgrades de garagens">🔧 Upgrades de Garagens</button>
+              <button class="shop-close-btn" id="btn-close-fleet-map" title="Fechar Central de Frota (Esc)">✕</button>
+            </div>
+          </div>
+
+          <div class="fleet-map-layout">
+            <div class="fleet-map-stage">
+              <canvas id="fleet-map-canvas" width="760" height="520"></canvas>
+              <div class="fleet-map-pins" id="fleet-map-pins"></div>
+              <div class="fleet-map-legend">
+                <span><i class="leg-dot base"></i> Sede</span>
+                <span><i class="leg-dot owned"></i> Garagem própria</span>
+                <span><i class="leg-dot buyable"></i> Garagem à venda</span>
+                <span><i class="leg-dot van"></i> Veículo ativo</span>
+              </div>
+            </div>
+
+            <aside class="fleet-map-sidebar">
+              <div class="fleet-inspector-card" id="fleet-inspector-card">
+                <span class="menu-kicker">SELECIONE UM PONTO NO MAPA</span>
+                <h3>Sede & Garagens</h3>
+                <p>Clique em um marcador no mapa ao lado para expandir todas as vagas e os veículos estacionados.</p>
+              </div>
+              <div class="fleet-bays-drawer" id="fleet-bays-drawer"></div>
+              <div class="fleet-points-list" id="fleet-points-list"></div>
+            </aside>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dedicated Garage Purchase & Upgrades Modal (opened from Central de Frota, NOT inside Shop) -->
+      <div class="shop-modal-backdrop hidden" id="garage-upgrade-modal" role="dialog" aria-modal="true">
+        <div class="shop-modal">
+          <div class="shop-modal-header">
+            <div>
+              <span class="menu-kicker">CENTRAL DE FROTA • INFRAESTRUTURA</span>
+              <h2 id="garage-upg-title">Upgrades & Garagens</h2>
+              <p id="garage-upg-subtitle">Compre novas garagens em La Albuera e evolua individualmente o tamanho, a quantidade de vagas e o nível das vagas.</p>
+            </div>
+            <div class="shop-header-right">
+              <div class="shop-balance" id="garage-upg-balance">€ 0</div>
+              <button type="button" class="contract-btn" id="btn-back-to-fleet-map">← Mapa da Frota</button>
+              <button class="shop-close-btn" id="btn-close-garage-upg" title="Fechar (Esc)">✕</button>
+            </div>
+          </div>
+          <div class="shop-grid" id="garage-upg-grid"></div>
+        </div>
+      </div>
+
+      <!-- Drivers Recruitment & Assignment Modal (3-step flow matching reference mockups) -->
+      <div class="shop-modal-backdrop hidden" id="drivers-modal" role="dialog" aria-modal="true">
+        <div class="shop-modal drivers-modal">
+          <div class="drivers-header">
+            <div class="drivers-header-center">
+              <h2 id="drivers-modal-title">CONTRATAR MOTORISTAS</h2>
+              <p id="drivers-modal-subtitle">AGÊNCIA DE RECRUTAMENTO DE MOTORISTAS</p>
+            </div>
+            <div class="drivers-header-actions">
+              <div class="shop-balance" id="drivers-balance-pill">€ 0</div>
+              <button type="button" class="contract-btn" id="btn-drivers-tab-toggle">👥 Minha Equipe (0)</button>
+              <button type="button" class="contract-btn" id="btn-drivers-back-fleet">← Frota</button>
+              <button class="shop-close-btn" id="btn-close-drivers" title="Fechar (Esc)">✕</button>
+            </div>
+          </div>
+          <div class="shop-alert-box hidden" id="drivers-alert-box" role="alert"></div>
+          <div class="drivers-body" id="drivers-body"></div>
+        </div>
+      </div>
+
+      <!-- Garage Destination Picker Modal (when purchasing a vehicle) -->
+      <div class="shop-modal-backdrop hidden" id="garage-assign-modal" role="dialog" aria-modal="true">
+        <div class="garage-assign-card">
+          <div class="shop-modal-header">
+            <div>
+              <span class="menu-kicker">DESTINO DO VEÍCULO</span>
+              <h2 id="assign-vehicle-title">Escolha onde estacionar</h2>
+              <p id="assign-vehicle-subtitle">Selecione a Sede ou uma das suas Garagens para receber este veículo.</p>
+            </div>
+            <button class="shop-close-btn" id="btn-close-assign" title="Cancelar compra">✕</button>
+          </div>
+          <div class="garage-assign-list" id="garage-assign-list"></div>
+        </div>
+      </div>
+
+      <!-- Character Dialogue Modal (Supermercado do Legit — ready for custom character PNG + dialogue text) -->
+      <div class="shop-modal-backdrop hidden" id="character-dialog-modal" role="dialog" aria-modal="true">
+        <div class="character-dialog-card">
+          <div class="character-portrait-wrap">
+            <img
+              id="char-dialog-img"
+              class="character-portrait-img hidden"
+              src="/ui/legit-character.png"
+              alt="Personagem do Supermercado do Legit"
+            />
+            <div class="character-portrait-fallback" id="char-dialog-fallback">🛒</div>
+          </div>
+          <div class="character-dialog-body">
+            <span class="menu-kicker" id="char-dialog-kicker">SUPERMERCADO DO LEGIT • VISITA PRESENCIAL</span>
+            <h2 id="char-dialog-name">Legit</h2>
+            <p class="character-dialog-text" id="char-dialog-text">Olá! Deixa eu ver se temos algum lote raro disponível hoje...</p>
+            <div class="character-offer-box hidden" id="char-dialog-offer-box"></div>
+            <div class="character-dialog-actions">
+              <button type="button" class="contract-btn special hidden" id="btn-char-accept">✅ Aceitar Contrato</button>
+              <button type="button" class="contract-btn" id="btn-char-return">🚐 Voltar à Sede</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Level-Up Celebration Toast -->
+      <div class="level-up-toast hidden" id="level-up-toast" aria-live="polite">
+        <span class="level-up-kicker" id="level-up-kicker">⭐ SUBIU DE NÍVEL!</span>
+        <strong id="level-up-title">Nível 2 alcançado!</strong>
+        <p id="level-up-desc">Novas empresas de La Albuera agora conhecem sua transportadora.</p>
+      </div>
+
       <!-- In-Game HUD (hidden while on Main Menu) -->
       <div class="game-hud hidden" id="game-hud">
         <header class="hud-top-left">
@@ -226,42 +381,39 @@
               <h1 id="hud-company-name">Albuera Express</h1>
               <p class="subtitle" id="hud-vehicle-subtitle">La Albuera • Furgão (Baú Carga Seca)</p>
             </div>
+            <div class="company-level-box" id="hud-level-box" title="Nível infinito da transportadora — desbloqueia novas empresas na cidade">
+              <div class="level-row">
+                <strong id="hud-level-label">⭐ Nv. 1</strong>
+                <span id="hud-xp-text">0/100 XP</span>
+              </div>
+              <div class="xp-bar-track"><div class="xp-bar-fill" id="hud-xp-fill"></div></div>
+            </div>
             <div class="company-wallet">
               <span class="wallet-money" id="wallet-money">€ 0</span>
               <span class="wallet-deliveries" id="wallet-deliveries">0 entregas</span>
             </div>
+            <button class="hud-contracts-btn" id="btn-open-contracts" title="Abrir tabela de Contratos & Estoque (Tecla T)">📋 Contratos (0)</button>
+            <button class="hud-fleet-btn" id="btn-open-fleet-map" title="Abrir Central de Frota & Mapa das Garagens (Tecla M)">🗺️ Frota</button>
             <button class="hud-shop-btn" id="btn-open-shop" title="Abrir Loja de Equipamentos (Tecla L)">🏪 Loja</button>
             <button class="hud-base-btn" id="btn-open-base-upgrade" title="Evoluir Sede e Vagas">🏢 Nv. 1</button>
             <button class="hud-menu-btn" id="btn-open-menu" title="Voltar ao Menu Principal">☰</button>
           </div>
-          <div class="stats-pill" id="map-stats">Carregando malha OSM...</div>
           <div class="route-pill" id="route-status">Parado na Sede — aguardando carregamento</div>
         </header>
 
         <aside class="hud-top-right">
-          <div class="speed-switcher" role="group" aria-label="Multiplicador de velocidade (Dev)" title="Velocidade da simulação (Teclas [ e ])">
-            <span class="speed-tag">DEV</span>
-            <button class="speed-btn active" data-speed="1">1x</button>
-            <button class="speed-btn" data-speed="2">2x</button>
-            <button class="speed-btn" data-speed="5">5x</button>
-            <button class="speed-btn" data-speed="10">10x</button>
-            <button class="speed-btn" data-speed="25">25x</button>
-            <button class="speed-btn" data-speed="50">50x</button>
-            <button class="speed-btn dev-money-btn" id="btn-dev-money" title="Adicionar € 10.000 para testes">+€10k</button>
-            <button class="speed-btn" id="btn-dev-time" title="Alternar horário (Amanhecer / Dia / Entardecer / Noite)">☀️ 09:30</button>
-            <button class="speed-btn" id="btn-dev-auto" title="Modo automático DEV: carrega e entrega sozinho em loop">🤖 Auto</button>
-            <button class="speed-btn" id="btn-dev-fps" title="Ativar/desativar contador de FPS na tela">FPS</button>
+          <div class="hud-top-right-controls">
+            <div class="camera-switcher" role="group" aria-label="Modo de câmera">
+              <button class="cam-btn active" data-cam="overview" title="Visão de cima (Tecla 1)">🗺️ Mapa</button>
+              <button class="cam-btn" data-cam="chase" title="Seguir van de perto (Tecla 2)">🚐 Seguir</button>
+              <button class="cam-btn" data-cam="interior" title="Câmera interna da cabine (Tecla 3)">🪟 Cabine</button>
+            </div>
+            <div class="compass-box" id="compass" title="Clique para alinhar ao Norte">
+              <span class="compass-needle" id="compass-needle">N</span>
+            </div>
+            <div class="zoom-readout" id="camera-readout">Alt: — m • Incl: —°</div>
+            <div class="fps-counter hidden" id="fps-counter">60 FPS</div>
           </div>
-          <div class="camera-switcher" role="group" aria-label="Modo de câmera">
-            <button class="cam-btn active" data-cam="overview" title="Visão de cima (Tecla 1)">🗺️ Mapa</button>
-            <button class="cam-btn" data-cam="chase" title="Seguir van de perto (Tecla 2)">🚐 Seguir</button>
-            <button class="cam-btn" data-cam="interior" title="Câmera interna da cabine (Tecla 3)">🪟 Cabine</button>
-          </div>
-          <div class="compass-box" id="compass" title="Clique para alinhar ao Norte">
-            <span class="compass-needle" id="compass-needle">N</span>
-          </div>
-          <div class="zoom-readout" id="camera-readout">Alt: — m • Incl: —°</div>
-          <div class="fps-counter hidden" id="fps-counter">60 FPS</div>
         </aside>
 
         <!-- Centered Base HQ Load Prompt (same size & prominence as the delivery card) -->
@@ -270,7 +422,7 @@
             <span class="delivery-badge" id="base-load-badge">SEDE • VAGA #01</span>
             <span class="delivery-reward" id="base-load-cap">800 kg</span>
           </div>
-          <h2 id="base-load-title">Iberia Urban 120</h2>
+          <h2 id="base-load-title">Stribo 210</h2>
           <p id="base-load-subtitle">Estacionado no pátio da Sede. Carregue a carga para iniciar a próxima rota.</p>
           <button class="delivery-action-btn" id="btn-open-cargo-load">📦 Carregar Van</button>
         </section>
@@ -290,7 +442,22 @@
         </section>
 
         <footer class="hud-bottom-left">
+          <div class="speed-switcher" role="group" aria-label="Multiplicador de velocidade (Dev)" title="Velocidade da simulação (Teclas [ e ])">
+            <span class="speed-tag">DEV</span>
+            <button class="speed-btn active" data-speed="1">1x</button>
+            <button class="speed-btn" data-speed="2">2x</button>
+            <button class="speed-btn" data-speed="5">5x</button>
+            <button class="speed-btn" data-speed="10">10x</button>
+            <button class="speed-btn" data-speed="25">25x</button>
+            <button class="speed-btn" data-speed="50">50x</button>
+            <button class="speed-btn dev-money-btn" id="btn-dev-money" title="Adicionar € 10.000 para testes">+€10k</button>
+            <button class="speed-btn" id="btn-dev-time" title="Alternar horário (Amanhecer / Dia / Entardecer / Noite)">☀️ 09:30</button>
+            <button class="speed-btn" id="btn-dev-auto" title="Modo automático DEV: carrega e entrega sozinho em loop">🤖 Auto</button>
+            <button class="speed-btn" id="btn-dev-fps" title="Ativar/desativar contador de FPS na tela">FPS</button>
+          </div>
           <div class="controls-hint">
+            <span><kbd>M</kbd> Frota</span>
+            <span><kbd>T</kbd> Contratos</span>
             <span><kbd>L</kbd> Loja</span>
             <span><kbd>1/2/3</kbd> Câmeras</span>
             <span><kbd>[ / ]</kbd> Velocidade</span>

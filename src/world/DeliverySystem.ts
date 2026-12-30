@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import {
-  BASE_HQ_LEVELS,
   canVehicleCarry,
   STARTER_VEHICLE,
   type BaseHqLevel,
@@ -20,10 +19,12 @@ import {
   type LocationSeed,
 } from './DeliveryLocationsConfig.ts';
 import {
+  buildDetailedBaseHqModel,
   buildDetailedCompanyModel,
   buildDetailedFarmModel,
   buildDetailedSpanishHouseModel,
   buildDetailedSupermarketModel,
+  createCompanySignTexture,
   type AnimatedTractor,
 } from './DetailedBuildingModels.ts';
 import { RoadPathfinder } from './RoadPathfinder.ts';
@@ -109,142 +110,6 @@ function getSpeedForHighway(highway: string): number {
   }
 }
 
-function createBaseHqModel(
-  level: BaseHqLevel,
-  accentColorHex: string,
-  drivewayLength = 12,
-): { group: THREE.Group; accentMat: THREE.MeshLambertMaterial } {
-  const g = new THREE.Group();
-  const info = BASE_HQ_LEVELS[level];
-  const accentMat = new THREE.MeshLambertMaterial({ color: accentColorHex });
-
-  // Yard scales cleanly across tiers while staying inside the reserved 42m x 30m Level 9 footprint
-  const yardW = level >= 7 ? 40 : level >= 4 ? 32 : 22;
-  const yardD = level >= 7 ? 28 : level >= 4 ? 22 : 17;
-
-  const yard = new THREE.Mesh(
-    new THREE.BoxGeometry(yardW, 0.28, yardD),
-    new THREE.MeshLambertMaterial({ color: 0x525b68 }),
-  );
-  yard.position.y = 0.14;
-  g.add(yard);
-
-  // Paved access driveway connecting the front of the HQ yard cleanly up to the street edge
-  const driveLen = Math.max(4, drivewayLength - yardD * 0.5 - 3.6);
-  const driveway = new THREE.Mesh(
-    new THREE.BoxGeometry(7.2, 0.22, driveLen),
-    new THREE.MeshLambertMaterial({ color: 0x4b5360 }),
-  );
-  driveway.position.set(0, 0.11, yardD * 0.5 + driveLen * 0.5);
-  g.add(driveway);
-
-  // Perimeter curb
-  const curbMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
-  const curbBack = new THREE.Mesh(new THREE.BoxGeometry(yardW + 0.4, 0.45, 0.45), curbMat);
-  curbBack.position.set(0, 0.24, -yardD * 0.5);
-  g.add(curbBack);
-  const curbLeft = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, yardD + 0.4), curbMat);
-  curbLeft.position.set(-yardW * 0.5, 0.24, 0);
-  g.add(curbLeft);
-  const curbRight = curbLeft.clone();
-  curbRight.position.x = yardW * 0.5;
-  g.add(curbRight);
-
-  // Main warehouse + office at the rear (-Z)
-  const whW = level >= 7 ? 24 : level >= 4 ? 19 : 13;
-  const whH = level >= 7 ? 5.8 : level >= 4 ? 5.2 : 4.5;
-  const whZ = -yardD * 0.5 + 4.4;
-
-  const warehouse = new THREE.Mesh(
-    new THREE.BoxGeometry(whW, whH, 6.8),
-    new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }),
-  );
-  warehouse.position.set(-3.2, whH * 0.5 + 0.28, whZ);
-  g.add(warehouse);
-
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(whW + 0.2, 0.9, 7.0), accentMat);
-  stripe.position.set(-3.2, whH - 0.1, whZ);
-  g.add(stripe);
-
-  const officeH = level >= 4 ? 4.4 : 3.3;
-  const officeX = -3.2 + whW * 0.5 + 3.4;
-  const office = new THREE.Mesh(
-    new THREE.BoxGeometry(5.8, officeH, 5.4),
-    new THREE.MeshLambertMaterial({ color: 0xf1f5f9 }),
-  );
-  office.position.set(officeX, officeH * 0.5 + 0.28, whZ);
-  g.add(office);
-
-  const officeStripe = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.55, 5.6), accentMat);
-  officeStripe.position.set(officeX, officeH + 0.02, whZ);
-  g.add(officeStripe);
-
-  const officeWin = new THREE.Mesh(
-    new THREE.BoxGeometry(3.8, 1.2, 0.2),
-    new THREE.MeshLambertMaterial({ color: 0x38bdf8 }),
-  );
-  officeWin.position.set(officeX, 2.2, whZ + 2.75);
-  g.add(officeWin);
-
-  // Loading roll-up doors
-  const doorMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-  const doorCount = level >= 7 ? 3 : 2;
-  for (let i = 0; i < doorCount; i++) {
-    const dx = -3.2 - (doorCount - 1) * 2.8 + i * 5.6;
-    const door = new THREE.Mesh(new THREE.BoxGeometry(3.6, 3.0, 0.25), doorMat);
-    door.position.set(dx, 1.75, whZ + 3.45);
-    g.add(door);
-  }
-
-  // Helper to paint parking bays
-  const drawBays = (
-    count: number,
-    startX: number,
-    bayW: number,
-    bayLen: number,
-    centerZ: number,
-    lineHex: number,
-    stopperHex: number,
-  ) => {
-    if (count <= 0) return;
-    const lineMat = new THREE.MeshBasicMaterial({ color: lineHex });
-    const stopperMat = new THREE.MeshLambertMaterial({ color: stopperHex });
-    for (let i = 0; i <= count; i++) {
-      const lx = startX + i * bayW;
-      const line = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, bayLen), lineMat);
-      line.position.set(lx, 0.3, centerZ);
-      g.add(line);
-    }
-    for (let i = 0; i < count; i++) {
-      const cx = startX + (i + 0.5) * bayW;
-      const stopper = new THREE.Mesh(new THREE.BoxGeometry(bayW * 0.72, 0.14, 0.34), stopperMat);
-      stopper.position.set(cx, 0.34, centerZ - bayLen * 0.5 + 0.45);
-      g.add(stopper);
-    }
-  };
-
-  // 1) Van bays (1..3) on the front-left of the yard
-  const vanStartX = -yardW * 0.5 + 1.6;
-  const vanZ = yardD * 0.5 - 4.2;
-  drawBays(info.vanSlots, vanStartX, 4.4, 6.4, vanZ, 0xf8fafc, 0xfacc15);
-
-  // 2) Medium Truck bays (1..3, unlocked at Level 4..6) on the right side
-  if (info.mediumSlots > 0) {
-    const medStartX = vanStartX + 3 * 4.4 + 1.8;
-    const medZ = yardD * 0.5 - 5.4;
-    drawBays(info.mediumSlots, medStartX, 5.2, 8.8, medZ, 0xfbbf24, 0xf97316);
-  }
-
-  // 3) Heavy Carreta bays (1..3, unlocked at Level 7..9) along the dedicated wide lane
-  if (info.heavySlots > 0) {
-    const heavyStartX = -yardW * 0.5 + 2.2;
-    const heavyZ = whZ + 9.2;
-    drawBays(info.heavySlots, heavyStartX, 6.0, 12.2, heavyZ, 0x38bdf8, 0x0ea5e9);
-  }
-
-  return { group: g, accentMat };
-}
-
 function getCompanyColorVariant(seedId: string): 0 | 1 | 2 {
   let hash = 0;
   for (let i = 0; i < seedId.length; i++) {
@@ -258,12 +123,15 @@ function createLocationBuilding(
   baseLevel: BaseHqLevel = 1,
   drivewayLength = 12,
   tractorsOut: AnimatedTractor[] = [],
+  companyName = 'Albuera Express',
+  accentColorHex = '#f59e0b',
 ): {
   group: THREE.Group;
   accentMat?: THREE.MeshLambertMaterial;
+  signFrontMat?: THREE.MeshLambertMaterial;
 } {
   if (seed.kind === 'base') {
-    return createBaseHqModel(baseLevel, '#f59e0b', drivewayLength);
+    return buildDetailedBaseHqModel(baseLevel, companyName, accentColorHex, drivewayLength);
   }
 
   if (seed.kind === 'farm') {
@@ -292,6 +160,7 @@ export class DeliverySystem {
   public readonly locations: DeliveryLocation[] = [];
   private activeVehicle: FleetVehicleSpec = STARTER_VEHICLE;
   private baseLevel: BaseHqLevel = 1;
+  private companyName = 'Albuera Express';
   private companyColorHex = '#f59e0b';
   private isInteriorMode = false;
   private readonly pathfinder: RoadPathfinder;
@@ -325,10 +194,13 @@ export class DeliverySystem {
   private readonly lodDummy = new THREE.Object3D();
   private ownedVehicleSpecs: FleetVehicleSpec[] = [];
   private baseAccentMat: THREE.MeshLambertMaterial | null = null;
+  private baseSignMat: THREE.MeshLambertMaterial | null = null;
   private readonly targetBeacon: THREE.Mesh;
   private routeLine: THREE.Line | null = null;
 
   private state: VanState = 'waiting_load_at_base';
+  private isVisitTrip = false;
+  private onVisitArrivedCallback: ((location: DeliveryLocation) => void) | null = null;
   private stopIndex = 0; // 0..deliveryStops.length-1, or -1 when returning to base
   private currentTarget: DeliveryLocation;
 
@@ -349,6 +221,7 @@ export class DeliverySystem {
   private beaconPulse = 0;
 
   private readonly onSnapshot: (snap: DeliverySnapshot) => void;
+  private onDeliveryCompletedCallback: ((location: DeliveryLocation) => void) | null = null;
   private lastUiEmit = 0;
   private readonly reusableAnchor: VanCameraAnchor = {
     position: new THREE.Vector3(),
@@ -383,10 +256,18 @@ export class DeliverySystem {
         roadPos[0] - buildingPos[0],
         roadPos[1] - buildingPos[1],
       );
-      const built = createLocationBuilding(seed, 1, distToRoad, this.animatedTractors);
+      const built = createLocationBuilding(
+        seed,
+        1,
+        distToRoad,
+        this.animatedTractors,
+        this.companyName,
+        this.companyColorHex,
+      );
       const mesh = built.group;
-      if (seed.kind === 'base' && built.accentMat) {
-        this.baseAccentMat = built.accentMat;
+      if (seed.kind === 'base') {
+        if (built.accentMat) this.baseAccentMat = built.accentMat;
+        if (built.signFrontMat) this.baseSignMat = built.signFrontMat;
       }
       mesh.position.set(buildingPos[0], 0, buildingPos[1]);
       // Align facade strictly perpendicular (90°) to the nearest road segment
@@ -726,11 +607,17 @@ export class DeliverySystem {
       this.baseLocation.roadPos[0] - this.baseLocation.buildingPos[0],
       this.baseLocation.roadPos[1] - this.baseLocation.buildingPos[1],
     );
-    const rebuilt = createBaseHqModel(level, this.companyColorHex, distToRoad);
+    const rebuilt = buildDetailedBaseHqModel(
+      level,
+      this.companyName,
+      this.companyColorHex,
+      distToRoad,
+    );
     rebuilt.group.position.copy(pos);
     rebuilt.group.rotation.y = rotY;
     this.baseLocation.mesh = rebuilt.group;
     this.baseAccentMat = rebuilt.accentMat;
+    this.baseSignMat = rebuilt.signFrontMat;
     this.group.add(rebuilt.group);
 
     if (this.state === 'waiting_load_at_base') {
@@ -741,12 +628,30 @@ export class DeliverySystem {
     this.emitSnapshot();
   }
 
+  private refreshBaseSignTexture(): void {
+    if (!this.baseSignMat) return;
+    const prevMap = this.baseSignMat.map;
+    const nextTex = createCompanySignTexture(this.companyName, this.companyColorHex, this.baseLevel);
+    if (nextTex) {
+      this.baseSignMat.map = nextTex;
+      this.baseSignMat.color.setHex(0xffffff);
+      this.baseSignMat.needsUpdate = true;
+      prevMap?.dispose();
+    }
+  }
+
+  public setCompanyIdentity(name: string, hexColor: string): void {
+    this.companyName = name.trim() || 'Albuera Express';
+    this.setCompanyColor(hexColor);
+  }
+
   public setCompanyColor(hexColor: string): void {
     this.companyColorHex = hexColor;
     this.vanPaintMat.color.set(hexColor);
     if (this.baseAccentMat) {
       this.baseAccentMat.color.set(hexColor);
     }
+    this.refreshBaseSignTexture();
     this.rebuildParkedFleetMeshes();
   }
 
@@ -1202,6 +1107,86 @@ export class DeliverySystem {
     return this.activeCargoOption;
   }
 
+  public setOnDeliveryCompleted(cb: (location: DeliveryLocation) => void): void {
+    this.onDeliveryCompletedCallback = cb;
+  }
+
+  public setOnVisitArrived(cb: (location: DeliveryLocation) => void): void {
+    this.onVisitArrivedCallback = cb;
+  }
+
+  public startLocationVisit(locationId: string): boolean {
+    if (this.state !== 'waiting_load_at_base') return false;
+    const target = this.deliveryStops.find((s) => s.id === locationId);
+    if (!target) return false;
+    this.isVisitTrip = true;
+    this.activeRouteStops = [target];
+    this.stopIndex = 0;
+    this.startLeg(this.baseLocation.nodeId, target);
+    this.emitSnapshot();
+    return true;
+  }
+
+  public returnFromVisitToBase(): void {
+    if (!this.isVisitTrip) return;
+    this.isVisitTrip = false;
+    this.stopIndex = -1;
+    this.startLeg(this.currentTarget.nodeId, this.baseLocation);
+    this.emitSnapshot();
+  }
+
+  public startContractDelivery(
+    stopIds: string[],
+    rewardPerStopEur: number,
+    cargo: {
+      id: string;
+      label: string;
+      icon: string;
+      category: CargoCategory;
+      animationKind: DeliveryAnimationKind;
+      weightKg: number;
+    },
+  ): boolean {
+    if (this.state !== 'waiting_load_at_base') return false;
+    const stops: DeliveryLocation[] = [];
+    for (const id of stopIds) {
+      const match = this.deliveryStops.find((s) => s.id === id);
+      if (match) stops.push(match);
+    }
+    if (stops.length === 0) return false;
+
+    const firstStop = stops[0];
+    const totalReward = rewardPerStopEur * stops.length;
+    this.activeCargoOption = {
+      id: cargo.id,
+      label: cargo.label,
+      description:
+        stops.length > 1
+          ? `Distribuição em ${stops.length} paradas (1 carga por local)`
+          : `Contrato dedicado para ${firstStop.name}`,
+      icon: cargo.icon,
+      cargoCategory: cargo.category,
+      animationKind: cargo.animationKind,
+      allowedDestinations: [firstStop.kind === 'base' ? 'company' : firstStop.kind],
+      destinationSummary:
+        stops.length > 1 ? `${firstStop.name} +${stops.length - 1} paradas` : firstStop.name,
+      totalWeightKg: cargo.weightKg,
+      baseRewardPerStop: rewardPerStopEur,
+      priceDeltaPct: 0,
+      rewardPerStop: rewardPerStopEur,
+      totalReward,
+      stopsCount: stops.length,
+    };
+    this.activeRouteStops = stops;
+    for (const s of stops) {
+      s.reward = rewardPerStopEur;
+    }
+    this.stopIndex = 0;
+    this.startLeg(this.baseLocation.nodeId, stops[0]);
+    this.emitSnapshot();
+    return true;
+  }
+
   public startRoute(selectedCargo: CargoLoadOption): void {
     if (this.state !== 'waiting_load_at_base' || this.deliveryStops.length === 0) return;
     this.activeCargoOption = selectedCargo;
@@ -1397,7 +1382,11 @@ export class DeliverySystem {
             this.segmentProgress = this.segmentLength;
             stepDist = 0;
             if (this.currentTarget.kind === 'base') {
+              this.isVisitTrip = false;
               this.parkAtBaseForLoading();
+            } else if (this.isVisitTrip) {
+              this.state = 'arrived_delivery';
+              this.onVisitArrivedCallback?.(this.currentTarget);
             } else {
               this.state = 'arrived_delivery';
             }
@@ -1413,11 +1402,13 @@ export class DeliverySystem {
     } else if (this.state === 'delivering') {
       this.actionTimer += cutsceneDt;
       if (this.actionTimer >= this.deliveryDuration) {
-        // Complete delivery, credit reward, head to next stop (or return to base)
-        this.money += this.currentTarget.reward;
+        // Complete delivery, credit reward, notify contract/XP system, head to next stop (or return to base)
+        const deliveredStop = this.currentTarget;
+        this.money += deliveredStop.reward;
         this.completedDeliveries += 1;
+        this.onDeliveryCompletedCallback?.(deliveredStop);
 
-        const prevNode = this.currentTarget.nodeId;
+        const prevNode = deliveredStop.nodeId;
         this.stopIndex += 1;
         if (this.stopIndex < this.activeRouteStops.length) {
           this.startLeg(prevNode, this.activeRouteStops[this.stopIndex]);

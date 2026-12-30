@@ -167,8 +167,8 @@ export const INITIAL_COMPANY_CAPITAL_EUR = 1500;
  */
 export const STARTER_VEHICLE: FleetVehicleSpec = {
   id: 'starter-furgao-seco',
-  name: 'Iberia Urban 120',
-  brand: 'Iberia Motors',
+  name: 'Stribo 210',
+  brand: 'Stern Motors',
   category: 'furgao',
   implement: 'bau_seco',
   priceEur: INITIAL_COMPANY_CAPITAL_EUR,
@@ -188,8 +188,8 @@ export const VEHICLE_CATALOG: FleetVehicleSpec[] = [
   STARTER_VEHICLE,
   {
     id: 'van-cargo-pro',
-    name: 'Extremadura Cargo 180',
-    brand: 'Iberia Motors',
+    name: 'Transo 350 HD',
+    brand: 'Forte Motors',
     category: 'furgao',
     implement: 'bau_seco',
     priceEur: 2400,
@@ -200,8 +200,8 @@ export const VEHICLE_CATALOG: FleetVehicleSpec[] = [
   },
   {
     id: 'furgao-refrigerado',
-    name: 'FrigoVan Cold 150',
-    brand: 'SolFrío',
+    name: 'Diario Frigo 35C',
+    brand: 'Iberco',
     category: 'furgao',
     implement: 'refrigerado',
     priceEur: 2900,
@@ -441,6 +441,146 @@ export function getSlotLimitForCategory(level: BaseHqLevel, category: VehicleCat
   if (category === 'furgao') return info.vanSlots;
   if (category === 'caminhao_medio') return info.mediumSlots;
   return info.heavySlots;
+}
+
+export type GarageSizeLevel = 1 | 2 | 3;
+export type GarageSlotTier = 1 | 2 | 3;
+
+export interface GarageConfig {
+  id: string;
+  name: string;
+  district: string;
+  approxX: number;
+  approxZ: number;
+  purchasePriceEur: number;
+}
+
+export interface GarageState {
+  id: string;
+  owned: boolean;
+  /** 1 = Pequena (até 3 vagas), 2 = Média (até 6 vagas), 3 = Grande (até 9 vagas) */
+  sizeLevel: GarageSizeLevel;
+  /** Current number of parking slots unlocked in this garage (1 .. sizeLevel * 3) */
+  slotsCount: number;
+  /** 1 = Vans, 2 = Vans + Caminhões Médios, 3 = Vans + Médios + Carretas */
+  slotTier: GarageSlotTier;
+}
+
+export const GARAGE_CONFIGS: GarageConfig[] = [
+  {
+    id: 'garage-norte',
+    name: 'Garagem Norte N-432',
+    district: 'Saída Norte • Rodovia N-432',
+    approxX: -20,
+    approxZ: -255,
+    purchasePriceEur: 4800,
+  },
+  {
+    id: 'garage-leste',
+    name: 'Garagem Leste BA-006',
+    district: 'Avenida Leste • Acesso BA-006',
+    approxX: 255,
+    approxZ: 35,
+    purchasePriceEur: 5200,
+  },
+  {
+    id: 'garage-sul',
+    name: 'Garagem Sul Extremadura',
+    district: 'Bairro Sul • Via Extremadura',
+    approxX: 45,
+    approxZ: 365,
+    purchasePriceEur: 5500,
+  },
+  {
+    id: 'garage-oeste',
+    name: 'Garagem Oeste Olivos',
+    district: 'Entrada Oeste • Estrada dos Olivais',
+    approxX: -320,
+    approxZ: 120,
+    purchasePriceEur: 5800,
+  },
+  {
+    id: 'garage-industrial',
+    name: 'Garagem Parque Industrial',
+    district: 'Polo Industrial • Nordeste',
+    approxX: 295,
+    approxZ: -120,
+    purchasePriceEur: 6500,
+  },
+];
+
+export function createInitialGaragesState(): GarageState[] {
+  return GARAGE_CONFIGS.map((g) => ({
+    id: g.id,
+    owned: false,
+    sizeLevel: 1,
+    slotsCount: 1,
+    slotTier: 1,
+  }));
+}
+
+export function getGarageMaxSlots(sizeLevel: GarageSizeLevel): number {
+  return sizeLevel * 3;
+}
+
+export function getGarageSizeLabel(sizeLevel: GarageSizeLevel): string {
+  if (sizeLevel === 3) return 'Grande (até 9 vagas)';
+  if (sizeLevel === 2) return 'Média (até 6 vagas)';
+  return 'Pequena (até 3 vagas)';
+}
+
+export function getGarageSizeUpgradeCost(sizeLevel: GarageSizeLevel): number {
+  if (sizeLevel === 1) return 6500;
+  if (sizeLevel === 2) return 14000;
+  return 0;
+}
+
+export function getGarageAddSlotCost(currentSlots: number): number {
+  return 1800 + currentSlots * 650;
+}
+
+export function getGarageSlotTierLabel(slotTier: GarageSlotTier): string {
+  if (slotTier === 3) return 'Nível 3 • Carretas, Médios e Vans';
+  if (slotTier === 2) return 'Nível 2 • Caminhões Médios e Vans';
+  return 'Nível 1 • Vans';
+}
+
+export function getGarageSlotTierUpgradeCost(slotTier: GarageSlotTier): number {
+  if (slotTier === 1) return 8000;
+  if (slotTier === 2) return 18000;
+  return 0;
+}
+
+export function getTotalFleetSlotLimitForCategory(
+  baseLevel: BaseHqLevel,
+  garages: GarageState[],
+  category: VehicleCategory,
+): number {
+  let total = getSlotLimitForCategory(baseLevel, category);
+  const minTier: GarageSlotTier = category === 'carreta' ? 3 : category === 'caminhao_medio' ? 2 : 1;
+  for (const g of garages) {
+    if (g.owned && g.slotTier >= minTier) {
+      total += g.slotsCount;
+    }
+  }
+  return total;
+}
+
+export function getTotalFleetSlotLimitAll(baseLevel: BaseHqLevel, garages: GarageState[]): number {
+  const base = BASE_HQ_LEVELS[baseLevel];
+  let total = base.vanSlots + base.mediumSlots + base.heavySlots;
+  for (const g of garages) {
+    if (g.owned) total += g.slotsCount;
+  }
+  return total;
+}
+
+export function canCategoryBeStored(
+  baseLevel: BaseHqLevel,
+  garages: GarageState[],
+  category: VehicleCategory,
+): boolean {
+  return getTotalFleetSlotLimitForCategory(baseLevel, garages, category) > 0;
 }
 
 export function getVehicleSpecById(id: string): FleetVehicleSpec {
