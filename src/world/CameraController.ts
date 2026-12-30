@@ -266,6 +266,9 @@ export class CameraController {
   };
 
   private onKeyDown = (e: KeyboardEvent): void => {
+    if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement) {
+      return;
+    }
     const key = e.key.toLowerCase();
     if (key === 'r') {
       if (this.mode === 'chase') {

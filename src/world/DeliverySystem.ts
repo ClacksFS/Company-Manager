@@ -27,7 +27,9 @@ import {
   createCompanySignTexture,
   type AnimatedTractor,
 } from './DetailedBuildingModels.ts';
+import { disposeObject3D } from '../utils/disposeThree.ts';
 import { RoadPathfinder } from './RoadPathfinder.ts';
+import { getAsphaltTexture, getStuccoWallTexture } from './TerrainTextureFactory.ts';
 import { createVehicleModel } from './VehicleModelFactory.ts';
 
 export type { LocationKind };
@@ -455,7 +457,9 @@ export class DeliverySystem {
    */
   private rebuildParkedFleetMeshes(): void {
     while (this.parkedFleetGroup.children.length > 0) {
-      this.parkedFleetGroup.remove(this.parkedFleetGroup.children[0]);
+      const child = this.parkedFleetGroup.children[0];
+      this.parkedFleetGroup.remove(child);
+      disposeObject3D(child);
     }
 
     const usedSlotsByCategory: Record<FleetVehicleSpec['category'], number> = {
@@ -571,6 +575,7 @@ export class DeliverySystem {
     const prevPos = this.vanRoot.position.clone();
     const prevRotY = this.vanRoot.rotation.y;
     this.vanGroup.remove(this.vanRoot);
+    disposeObject3D(this.vanRoot);
 
     const rebuilt = createVehicleModel(spec.category, spec.implement, this.companyColorHex);
     this.vanRoot = rebuilt.root;
@@ -602,6 +607,7 @@ export class DeliverySystem {
     const pos = prevMesh.position.clone();
     const rotY = prevMesh.rotation.y;
     this.group.remove(prevMesh);
+    disposeObject3D(prevMesh, new Set([getAsphaltTexture(), getStuccoWallTexture()]));
 
     const distToRoad = Math.hypot(
       this.baseLocation.roadPos[0] - this.baseLocation.buildingPos[0],
@@ -672,8 +678,9 @@ export class DeliverySystem {
   }
 
   public restoreProgress(money: number, completedDeliveries: number): void {
-    this.money = money;
+    this.money = Math.max(0, money);
     this.completedDeliveries = completedDeliveries;
+    this.isVisitTrip = false;
     this.parkAtBaseForLoading();
     this.emitSnapshot();
   }

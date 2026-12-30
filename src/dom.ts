@@ -1,0 +1,327 @@
+export interface DomRefs {
+  canvas: HTMLCanvasElement;
+  labelsLayer: HTMLDivElement;
+  vehicleGpsPinEl: HTMLImageElement;
+  btnDevFps: HTMLButtonElement | null;
+  btnDevTime: HTMLButtonElement | null;
+  btnDevAuto: HTMLButtonElement | null;
+  fpsCounterEl: HTMLDivElement | null;
+
+  // Menu elements
+  mainMenuOverlayEl: HTMLDivElement;
+  menuHomeViewEl: HTMLDivElement;
+  menuCreateViewEl: HTMLDivElement;
+  menuSettingsViewEl: HTMLDivElement;
+  saveSlotsListEl: HTMLDivElement;
+  createSlotKickerEl: HTMLSpanElement;
+  btnOpenSettings: HTMLButtonElement;
+  btnBackFromCreate: HTMLButtonElement;
+  btnStartCompany: HTMLButtonElement;
+  btnBackFromSettings: HTMLButtonElement;
+  companyNameInput: HTMLInputElement;
+  fleetColorPickerEl: HTMLDivElement;
+  settingGridToggle: HTMLInputElement;
+
+  // Equipment Shop modal elements
+  shopModalEl: HTMLDivElement;
+  shopKickerEl: HTMLSpanElement;
+  shopTitleEl: HTMLHeadingElement;
+  shopSubtitleEl: HTMLParagraphElement;
+  shopBalanceEl: HTMLDivElement;
+  shopAlertBoxEl: HTMLDivElement;
+  shopGridEl: HTMLDivElement;
+  btnOpenShop: HTMLButtonElement;
+  btnOpenBaseUpgrade: HTMLButtonElement;
+  tabShopBaseEl: HTMLButtonElement;
+  btnCloseShop: HTMLButtonElement;
+  shopTabs: HTMLButtonElement[];
+  btnDevMoney: HTMLButtonElement;
+
+  // Manual cargo loading modal elements
+  cargoModalEl: HTMLDivElement;
+  cargoKickerEl: HTMLSpanElement;
+  cargoTitleEl: HTMLHeadingElement;
+  cargoSubtitleEl: HTMLParagraphElement;
+  cargoCounterEl: HTMLDivElement;
+  truckBayRoofEl: HTMLDivElement;
+  truckPlateEl: HTMLSpanElement;
+  truckSlotsEl: HTMLDivElement;
+  cargoProductsGridEl: HTMLDivElement;
+  cargoHintEl: HTMLSpanElement;
+  btnStartRoute: HTMLButtonElement;
+  btnCloseCargo: HTMLButtonElement;
+  baseLoadCardEl: HTMLElement;
+  baseLoadTitleEl: HTMLHeadingElement;
+  baseLoadCapEl: HTMLSpanElement;
+  btnOpenCargoLoad: HTMLButtonElement;
+
+  // Delivery handover cutscene modal elements
+  deliveryAnimModalEl: HTMLDivElement;
+  animKickerEl: HTMLSpanElement;
+  animTitleEl: HTMLHeadingElement;
+  animDriverCapEl: HTMLDivElement;
+  animDriverTorsoEl: HTMLDivElement;
+  animItemParcelEl: HTMLDivElement;
+  animItemLetterEl: HTMLDivElement;
+  animRewardPopEl: HTMLDivElement;
+  animProgressBarEl: HTMLDivElement;
+  animCaptionEl: HTMLParagraphElement;
+
+  // Contracts modal & Level-up HUD elements
+  contractsModalEl: HTMLDivElement;
+  contractsListEl: HTMLDivElement;
+  contractsWarehousePillEl: HTMLDivElement;
+  contractsAlertBoxEl: HTMLDivElement;
+  tabContractsOffersEl: HTMLButtonElement;
+  tabContractsWarehouseEl: HTMLButtonElement;
+  btnOpenContracts: HTMLButtonElement;
+  btnCloseContracts: HTMLButtonElement;
+  contractsTabs: HTMLButtonElement[];
+
+  hudLevelLabelEl: HTMLElement;
+  hudXpTextEl: HTMLSpanElement;
+  hudXpFillEl: HTMLDivElement;
+  levelUpToastEl: HTMLDivElement;
+  levelUpTitleEl: HTMLElement;
+  levelUpDescEl: HTMLParagraphElement;
+
+  // In-game HUD elements
+  gameHudEl: HTMLDivElement;
+  hudCompanyNameEl: HTMLHeadingElement;
+  hudCompanyDotEl: HTMLSpanElement;
+  btnOpenMenu: HTMLButtonElement;
+  routeStatusEl: HTMLDivElement;
+  walletMoneyEl: HTMLSpanElement;
+  walletDeliveriesEl: HTMLSpanElement;
+  readoutEl: HTMLDivElement;
+  compassEl: HTMLDivElement;
+  compassNeedleEl: HTMLSpanElement;
+
+  cabinOverlayEl: HTMLDivElement;
+  cabinGpsTargetEl: HTMLElement;
+  cabinGpsDistEl: HTMLSpanElement;
+
+  deliveryCardEl: HTMLElement;
+  deliveryBadgeEl: HTMLSpanElement;
+  deliveryRewardEl: HTMLSpanElement;
+  deliveryTitleEl: HTMLHeadingElement;
+  deliverySubtitleEl: HTMLParagraphElement;
+  deliveryProgressWrapEl: HTMLDivElement;
+  deliveryProgressBarEl: HTMLDivElement;
+  deliveryActionBtn: HTMLButtonElement;
+  controlsFooterEl: HTMLElement | null;
+
+  camButtons: HTMLButtonElement[];
+  speedButtons: HTMLButtonElement[];
+
+  // Fleet map, Garage upgrades & Assign modals
+  btnOpenFleetMap: HTMLButtonElement | null;
+  fleetMapModalEl: HTMLDivElement | null;
+  btnCloseFleetMap: HTMLButtonElement | null;
+  btnOpenGarageUpgradesAll: HTMLButtonElement | null;
+  fleetMapSummaryEl: HTMLDivElement | null;
+  fleetMapCanvasEl: HTMLCanvasElement | null;
+  fleetMapPinsEl: HTMLDivElement | null;
+  fleetInspectorCardEl: HTMLDivElement | null;
+  fleetBaysDrawerEl: HTMLDivElement | null;
+  fleetPointsListEl: HTMLDivElement | null;
+  garageUpgradeModalEl: HTMLDivElement | null;
+  garageUpgTitleEl: HTMLHeadingElement | null;
+  garageUpgBalanceEl: HTMLDivElement | null;
+  garageUpgGridEl: HTMLDivElement | null;
+  btnBackToFleetMap: HTMLButtonElement | null;
+  btnCloseGarageUpg: HTMLButtonElement | null;
+  garageAssignModalEl: HTMLDivElement | null;
+  assignVehicleTitleEl: HTMLHeadingElement | null;
+  assignVehicleSubtitleEl: HTMLParagraphElement | null;
+  garageAssignListEl: HTMLDivElement | null;
+  btnCloseAssign: HTMLButtonElement | null;
+
+  // Drivers modal
+  btnOpenDriversFromFleet: HTMLButtonElement | null;
+  driversModalEl: HTMLDivElement | null;
+  driversModalTitleEl: HTMLHeadingElement | null;
+  driversModalSubtitleEl: HTMLParagraphElement | null;
+  driversBalancePillEl: HTMLDivElement | null;
+  btnDriversTabToggle: HTMLButtonElement | null;
+  btnDriversBackFleet: HTMLButtonElement | null;
+  btnCloseDrivers: HTMLButtonElement | null;
+  driversAlertBoxEl: HTMLDivElement | null;
+  driversBodyEl: HTMLDivElement | null;
+
+  // Character visit dialog
+  btnVisitLegit: HTMLButtonElement | null;
+  charDialogModalEl: HTMLDivElement | null;
+  charDialogImgEl: HTMLImageElement | null;
+  charDialogFallbackEl: HTMLDivElement | null;
+  charDialogNameEl: HTMLHeadingElement | null;
+  charDialogTextEl: HTMLParagraphElement | null;
+  charDialogOfferBoxEl: HTMLDivElement | null;
+  btnCharAccept: HTMLButtonElement | null;
+  btnCharReturn: HTMLButtonElement | null;
+}
+
+export function getDomRefs(): DomRefs {
+  return {
+    canvas: document.getElementById('game-canvas') as HTMLCanvasElement,
+    labelsLayer: document.getElementById('labels-layer') as HTMLDivElement,
+    vehicleGpsPinEl: document.getElementById('vehicle-gps-pin') as HTMLImageElement,
+    btnDevFps: document.getElementById('btn-dev-fps') as HTMLButtonElement | null,
+    btnDevTime: document.getElementById('btn-dev-time') as HTMLButtonElement | null,
+    btnDevAuto: document.getElementById('btn-dev-auto') as HTMLButtonElement | null,
+    fpsCounterEl: document.getElementById('fps-counter') as HTMLDivElement | null,
+
+    // Menu elements
+    mainMenuOverlayEl: document.getElementById('main-menu-overlay') as HTMLDivElement,
+    menuHomeViewEl: document.getElementById('menu-home-view') as HTMLDivElement,
+    menuCreateViewEl: document.getElementById('menu-create-view') as HTMLDivElement,
+    menuSettingsViewEl: document.getElementById('menu-settings-view') as HTMLDivElement,
+    saveSlotsListEl: document.getElementById('save-slots-list') as HTMLDivElement,
+    createSlotKickerEl: document.getElementById('create-slot-kicker') as HTMLSpanElement,
+    btnOpenSettings: document.getElementById('btn-open-settings') as HTMLButtonElement,
+    btnBackFromCreate: document.getElementById('btn-back-from-create') as HTMLButtonElement,
+    btnStartCompany: document.getElementById('btn-start-company') as HTMLButtonElement,
+    btnBackFromSettings: document.getElementById('btn-back-from-settings') as HTMLButtonElement,
+    companyNameInput: document.getElementById('company-name-input') as HTMLInputElement,
+    fleetColorPickerEl: document.getElementById('fleet-color-picker') as HTMLDivElement,
+    settingGridToggle: document.getElementById('setting-grid-toggle') as HTMLInputElement,
+
+    // Equipment Shop modal elements
+    shopModalEl: document.getElementById('shop-modal') as HTMLDivElement,
+    shopKickerEl: document.getElementById('shop-kicker') as HTMLSpanElement,
+    shopTitleEl: document.getElementById('shop-title') as HTMLHeadingElement,
+    shopSubtitleEl: document.getElementById('shop-subtitle') as HTMLParagraphElement,
+    shopBalanceEl: document.getElementById('shop-balance') as HTMLDivElement,
+    shopAlertBoxEl: document.getElementById('shop-alert-box') as HTMLDivElement,
+    shopGridEl: document.getElementById('shop-grid') as HTMLDivElement,
+    btnOpenShop: document.getElementById('btn-open-shop') as HTMLButtonElement,
+    btnOpenBaseUpgrade: document.getElementById('btn-open-base-upgrade') as HTMLButtonElement,
+    tabShopBaseEl: document.getElementById('tab-shop-base') as HTMLButtonElement,
+    btnCloseShop: document.getElementById('btn-close-shop') as HTMLButtonElement,
+    shopTabs: Array.from(document.querySelectorAll<HTMLButtonElement>('.shop-tab')),
+    btnDevMoney: document.getElementById('btn-dev-money') as HTMLButtonElement,
+
+    // Manual cargo loading modal elements
+    cargoModalEl: document.getElementById('cargo-load-modal') as HTMLDivElement,
+    cargoKickerEl: document.getElementById('cargo-kicker') as HTMLSpanElement,
+    cargoTitleEl: document.getElementById('cargo-title') as HTMLHeadingElement,
+    cargoSubtitleEl: document.getElementById('cargo-subtitle') as HTMLParagraphElement,
+    cargoCounterEl: document.getElementById('cargo-counter') as HTMLDivElement,
+    truckBayRoofEl: document.getElementById('truck-bay-roof') as HTMLDivElement,
+    truckPlateEl: document.getElementById('truck-plate') as HTMLSpanElement,
+    truckSlotsEl: document.getElementById('truck-slots') as HTMLDivElement,
+    cargoProductsGridEl: document.getElementById('cargo-products-grid') as HTMLDivElement,
+    cargoHintEl: document.getElementById('cargo-hint') as HTMLSpanElement,
+    btnStartRoute: document.getElementById('btn-start-route') as HTMLButtonElement,
+    btnCloseCargo: document.getElementById('btn-close-cargo') as HTMLButtonElement,
+    baseLoadCardEl: document.getElementById('base-load-card') as HTMLElement,
+    baseLoadTitleEl: document.getElementById('base-load-title') as HTMLHeadingElement,
+    baseLoadCapEl: document.getElementById('base-load-cap') as HTMLSpanElement,
+    btnOpenCargoLoad: document.getElementById('btn-open-cargo-load') as HTMLButtonElement,
+
+    // Delivery handover cutscene modal elements
+    deliveryAnimModalEl: document.getElementById('delivery-anim-modal') as HTMLDivElement,
+    animKickerEl: document.getElementById('anim-kicker') as HTMLSpanElement,
+    animTitleEl: document.getElementById('anim-title') as HTMLHeadingElement,
+    animDriverCapEl: document.getElementById('anim-driver-cap') as HTMLDivElement,
+    animDriverTorsoEl: document.getElementById('anim-driver-torso') as HTMLDivElement,
+    animItemParcelEl: document.getElementById('anim-item-parcel') as HTMLDivElement,
+    animItemLetterEl: document.getElementById('anim-item-letter') as HTMLDivElement,
+    animRewardPopEl: document.getElementById('anim-reward-pop') as HTMLDivElement,
+    animProgressBarEl: document.getElementById('anim-progress-bar') as HTMLDivElement,
+    animCaptionEl: document.getElementById('anim-caption') as HTMLParagraphElement,
+
+    // Contracts modal & Level-up HUD elements
+    contractsModalEl: document.getElementById('contracts-modal') as HTMLDivElement,
+    contractsListEl: document.getElementById('contracts-list') as HTMLDivElement,
+    contractsWarehousePillEl: document.getElementById('contracts-warehouse-pill') as HTMLDivElement,
+    contractsAlertBoxEl: document.getElementById('contracts-alert-box') as HTMLDivElement,
+    tabContractsOffersEl: document.getElementById('tab-contracts-offers') as HTMLButtonElement,
+    tabContractsWarehouseEl: document.getElementById('tab-contracts-warehouse') as HTMLButtonElement,
+    btnOpenContracts: document.getElementById('btn-open-contracts') as HTMLButtonElement,
+    btnCloseContracts: document.getElementById('btn-close-contracts') as HTMLButtonElement,
+    contractsTabs: Array.from(document.querySelectorAll<HTMLButtonElement>('.contracts-tab')),
+
+    hudLevelLabelEl: document.getElementById('hud-level-label') as HTMLElement,
+    hudXpTextEl: document.getElementById('hud-xp-text') as HTMLSpanElement,
+    hudXpFillEl: document.getElementById('hud-xp-fill') as HTMLDivElement,
+    levelUpToastEl: document.getElementById('level-up-toast') as HTMLDivElement,
+    levelUpTitleEl: document.getElementById('level-up-title') as HTMLElement,
+    levelUpDescEl: document.getElementById('level-up-desc') as HTMLParagraphElement,
+
+    // In-game HUD elements
+    gameHudEl: document.getElementById('game-hud') as HTMLDivElement,
+    hudCompanyNameEl: document.getElementById('hud-company-name') as HTMLHeadingElement,
+    hudCompanyDotEl: document.getElementById('hud-company-dot') as HTMLSpanElement,
+    btnOpenMenu: document.getElementById('btn-open-menu') as HTMLButtonElement,
+    routeStatusEl: document.getElementById('route-status') as HTMLDivElement,
+    walletMoneyEl: document.getElementById('wallet-money') as HTMLSpanElement,
+    walletDeliveriesEl: document.getElementById('wallet-deliveries') as HTMLSpanElement,
+    readoutEl: document.getElementById('camera-readout') as HTMLDivElement,
+    compassEl: document.getElementById('compass') as HTMLDivElement,
+    compassNeedleEl: document.getElementById('compass-needle') as HTMLSpanElement,
+
+    cabinOverlayEl: document.getElementById('cabin-overlay') as HTMLDivElement,
+    cabinGpsTargetEl: document.getElementById('cabin-gps-target') as HTMLElement,
+    cabinGpsDistEl: document.getElementById('cabin-gps-dist') as HTMLSpanElement,
+
+    deliveryCardEl: document.getElementById('delivery-card') as HTMLElement,
+    deliveryBadgeEl: document.getElementById('delivery-badge') as HTMLSpanElement,
+    deliveryRewardEl: document.getElementById('delivery-reward') as HTMLSpanElement,
+    deliveryTitleEl: document.getElementById('delivery-title') as HTMLHeadingElement,
+    deliverySubtitleEl: document.getElementById('delivery-subtitle') as HTMLParagraphElement,
+    deliveryProgressWrapEl: document.getElementById('delivery-progress-wrap') as HTMLDivElement,
+    deliveryProgressBarEl: document.getElementById('delivery-progress-bar') as HTMLDivElement,
+    deliveryActionBtn: document.getElementById('delivery-action-btn') as HTMLButtonElement,
+    controlsFooterEl: document.querySelector<HTMLElement>('.hud-bottom-left'),
+
+    camButtons: Array.from(document.querySelectorAll<HTMLButtonElement>('.cam-btn')),
+    speedButtons: Array.from(document.querySelectorAll<HTMLButtonElement>('.speed-btn[data-speed]')),
+
+    // Fleet map, Garage upgrades & Assign modals
+    btnOpenFleetMap: document.getElementById('btn-open-fleet-map') as HTMLButtonElement | null,
+    fleetMapModalEl: document.getElementById('fleet-map-modal') as HTMLDivElement | null,
+    btnCloseFleetMap: document.getElementById('btn-close-fleet-map') as HTMLButtonElement | null,
+    btnOpenGarageUpgradesAll: document.getElementById('btn-open-garage-upgrades-all') as HTMLButtonElement | null,
+    fleetMapSummaryEl: document.getElementById('fleet-map-summary') as HTMLDivElement | null,
+    fleetMapCanvasEl: document.getElementById('fleet-map-canvas') as HTMLCanvasElement | null,
+    fleetMapPinsEl: document.getElementById('fleet-map-pins') as HTMLDivElement | null,
+    fleetInspectorCardEl: document.getElementById('fleet-inspector-card') as HTMLDivElement | null,
+    fleetBaysDrawerEl: document.getElementById('fleet-bays-drawer') as HTMLDivElement | null,
+    fleetPointsListEl: document.getElementById('fleet-points-list') as HTMLDivElement | null,
+    garageUpgradeModalEl: document.getElementById('garage-upgrade-modal') as HTMLDivElement | null,
+    garageUpgTitleEl: document.getElementById('garage-upg-title') as HTMLHeadingElement | null,
+    garageUpgBalanceEl: document.getElementById('garage-upg-balance') as HTMLDivElement | null,
+    garageUpgGridEl: document.getElementById('garage-upg-grid') as HTMLDivElement | null,
+    btnBackToFleetMap: document.getElementById('btn-back-to-fleet-map') as HTMLButtonElement | null,
+    btnCloseGarageUpg: document.getElementById('btn-close-garage-upg') as HTMLButtonElement | null,
+    garageAssignModalEl: document.getElementById('garage-assign-modal') as HTMLDivElement | null,
+    assignVehicleTitleEl: document.getElementById('assign-vehicle-title') as HTMLHeadingElement | null,
+    assignVehicleSubtitleEl: document.getElementById('assign-vehicle-subtitle') as HTMLParagraphElement | null,
+    garageAssignListEl: document.getElementById('garage-assign-list') as HTMLDivElement | null,
+    btnCloseAssign: document.getElementById('btn-close-assign') as HTMLButtonElement | null,
+
+    // Drivers modal
+    btnOpenDriversFromFleet: document.getElementById('btn-open-drivers-from-fleet') as HTMLButtonElement | null,
+    driversModalEl: document.getElementById('drivers-modal') as HTMLDivElement | null,
+    driversModalTitleEl: document.getElementById('drivers-modal-title') as HTMLHeadingElement | null,
+    driversModalSubtitleEl: document.getElementById('drivers-modal-subtitle') as HTMLParagraphElement | null,
+    driversBalancePillEl: document.getElementById('drivers-balance-pill') as HTMLDivElement | null,
+    btnDriversTabToggle: document.getElementById('btn-drivers-tab-toggle') as HTMLButtonElement | null,
+    btnDriversBackFleet: document.getElementById('btn-drivers-back-fleet') as HTMLButtonElement | null,
+    btnCloseDrivers: document.getElementById('btn-close-drivers') as HTMLButtonElement | null,
+    driversAlertBoxEl: document.getElementById('drivers-alert-box') as HTMLDivElement | null,
+    driversBodyEl: document.getElementById('drivers-body') as HTMLDivElement | null,
+
+    // Character visit dialog
+    btnVisitLegit: document.getElementById('btn-visit-legit') as HTMLButtonElement | null,
+    charDialogModalEl: document.getElementById('character-dialog-modal') as HTMLDivElement | null,
+    charDialogImgEl: document.getElementById('char-dialog-img') as HTMLImageElement | null,
+    charDialogFallbackEl: document.getElementById('char-dialog-fallback') as HTMLDivElement | null,
+    charDialogNameEl: document.getElementById('char-dialog-name') as HTMLHeadingElement | null,
+    charDialogTextEl: document.getElementById('char-dialog-text') as HTMLParagraphElement | null,
+    charDialogOfferBoxEl: document.getElementById('char-dialog-offer-box') as HTMLDivElement | null,
+    btnCharAccept: document.getElementById('btn-char-accept') as HTMLButtonElement | null,
+    btnCharReturn: document.getElementById('btn-char-return') as HTMLButtonElement | null,
+  };
+}

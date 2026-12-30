@@ -14,6 +14,7 @@ import {
 } from './BuildingPlacement.ts';
 import { createCompanySignTexture } from './DetailedBuildingModels.ts';
 import { RoadPathfinder } from './RoadPathfinder.ts';
+import { disposeObject3D } from '../utils/disposeThree.ts';
 import { getAsphaltTexture } from './TerrainTextureFactory.ts';
 import { createVehicleModel } from './VehicleModelFactory.ts';
 
@@ -332,6 +333,7 @@ export class GarageSystem {
       if (!st) continue;
       placed.state = { ...st };
       this.group.remove(placed.mesh);
+      disposeObject3D(placed.mesh, new Set([getAsphaltTexture()]));
       const nextMesh = buildDetailedGarageMesh(
         placed.config,
         st,
@@ -357,7 +359,9 @@ export class GarageSystem {
     this.accentColorHex = accentColorHex;
     for (const placed of this.garages) {
       while (placed.parkedVehiclesGroup.children.length > 0) {
-        placed.parkedVehiclesGroup.remove(placed.parkedVehiclesGroup.children[0]);
+        const child = placed.parkedVehiclesGroup.children[0];
+        placed.parkedVehiclesGroup.remove(child);
+        disposeObject3D(child);
       }
       if (!placed.state.owned) continue;
 

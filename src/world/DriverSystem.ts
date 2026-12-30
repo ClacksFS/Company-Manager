@@ -8,6 +8,7 @@ import type { RegionMapData } from '../types/map.ts';
 import type { ContractSystem } from './ContractSystem.ts';
 import type { DeliveryLocation } from './DeliverySystem.ts';
 import type { PlacedGarage } from './GarageSystem.ts';
+import { disposeObject3D } from '../utils/disposeThree.ts';
 import { RoadPathfinder } from './RoadPathfinder.ts';
 import { createVehicleModel } from './VehicleModelFactory.ts';
 
@@ -185,6 +186,7 @@ export class DriverSystem {
   private garages: PlacedGarage[] = [];
   private accentColorHex = '#2563eb';
   private readonly visuals = new Map<string, ActiveDriverVisual>();
+  private readonly idlePosCache = new Map<string, THREE.Vector3>();
 
   constructor() {
     this.group.name = 'HiredDriverVehicles';
@@ -252,6 +254,7 @@ export class DriverSystem {
 
     if (existing) {
       this.group.remove(existing.mesh);
+      disposeObject3D(existing.mesh);
       this.visuals.delete(drv.id);
     }
 
@@ -293,10 +296,17 @@ export class DriverSystem {
         });
       } else {
         const [hx, hz] = this.getHomeWorldPos(drv.garageId);
+        let cached = this.idlePosCache.get(drv.id);
+        if (!cached) {
+          cached = new THREE.Vector3(hx, 0.3, hz);
+          this.idlePosCache.set(drv.id, cached);
+        } else {
+          cached.set(hx, 0.3, hz);
+        }
         out.push({
           id: drv.id,
           name: drv.name,
-          position: new THREE.Vector3(hx, 0.3, hz),
+          position: cached,
           working: drv.status === 'working',
         });
       }
@@ -308,8 +318,10 @@ export class DriverSystem {
     this.hired = drivers.map((d) => ({ ...d }));
     for (const v of this.visuals.values()) {
       this.group.remove(v.mesh);
+      disposeObject3D(v.mesh);
     }
     this.visuals.clear();
+    this.idlePosCache.clear();
   }
 
   public getHiredDrivers(): HiredDriver[] {

@@ -131,7 +131,10 @@ function normalizeProfile(raw: unknown): CompanyProfile | null {
     return {
       name: parsed.name,
       colorHex: parsed.colorHex,
-      money: typeof parsed.money === 'number' && Number.isFinite(parsed.money) ? Math.round(parsed.money) : 0,
+      money:
+        typeof parsed.money === 'number' && Number.isFinite(parsed.money)
+          ? Math.max(0, Math.round(parsed.money))
+          : 0,
       completedDeliveries:
         typeof parsed.completedDeliveries === 'number' ? Math.max(0, Math.floor(parsed.completedDeliveries)) : 0,
       companyLevel:

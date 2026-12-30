@@ -1,0 +1,582 @@
+/* Manual Cargo Loading Modal */
+.cargo-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  background: rgba(9, 13, 20, 0.62);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.cargo-modal {
+  width: min(620px, calc(100vw - 24px));
+  background: rgba(16, 21, 30, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 20px;
+  padding: 22px 24px;
+  color: var(--hud-text);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.cargo-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.cargo-modal-header h2 {
+  font-size: 21px;
+  margin: 4px 0;
+}
+
+.cargo-modal-header p {
+  font-size: 12.5px;
+  color: var(--hud-muted);
+}
+
+.cargo-counter {
+  font-size: 15px;
+  font-weight: 800;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  white-space: nowrap;
+}
+
+/* Open rear truck bay */
+.truck-rear-stage {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+
+.truck-door {
+  width: 24px;
+  background: linear-gradient(180deg, #e2e8f0, #cbd5e1);
+  border: 2px solid #94a3b8;
+  border-radius: 6px;
+}
+
+.truck-door-left {
+  transform: perspective(180px) rotateY(24deg);
+}
+
+.truck-door-right {
+  transform: perspective(180px) rotateY(-24deg);
+}
+
+.truck-bay {
+  flex: 1;
+  max-width: 440px;
+  background: #1e293b;
+  border: 3px solid #cbd5e1;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: inset 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.truck-bay-roof {
+  background: #334155;
+  color: #cbd5e1;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-align: center;
+  padding: 5px;
+}
+
+.truck-slots {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  padding: 14px 12px;
+  background: repeating-linear-gradient(
+    90deg,
+    #253041 0px,
+    #253041 18px,
+    #1e2736 18px,
+    #1e2736 36px
+  );
+}
+
+.truck-slots.slots-6 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.truck-slots.slots-8 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.truck-slots.slots-6 .truck-slot,
+.truck-slots.slots-8 .truck-slot {
+  height: 58px;
+}
+
+.truck-slot {
+  height: 76px;
+  border-radius: 9px;
+  border: 2px dashed rgba(148, 163, 184, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 11px;
+  color: #94a3b8;
+  transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+}
+
+.truck-slot.filled {
+  border-style: solid;
+  border-color: #fbbf24;
+  background: linear-gradient(135deg, #b45309, #92400e);
+  color: #ffffff;
+  font-weight: 700;
+  transform: scale(1.03);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.truck-slot .slot-icon {
+  font-size: 22px;
+}
+
+.truck-bumper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 14px;
+  background: #0f172a;
+}
+
+.taillight {
+  width: 24px;
+  height: 8px;
+  border-radius: 3px;
+  background: #ef4444;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.7);
+}
+
+.plate {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  background: #f8fafc;
+  color: #0f172a;
+  padding: 2px 8px;
+  border-radius: 3px;
+}
+
+.cargo-products-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.cargo-product-btn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-align: left;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--hud-text);
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.cargo-product-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+.cargo-product-btn.loaded {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.5);
+  opacity: 0.72;
+  cursor: default;
+}
+
+.cargo-prod-icon {
+  font-size: 24px;
+}
+
+.cargo-prod-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.cargo-prod-info strong {
+  display: block;
+  font-size: 13px;
+}
+
+.cargo-prod-info span {
+  display: block;
+  font-size: 11px;
+  color: var(--hud-muted);
+}
+
+.cargo-cat-tag {
+  font-style: normal;
+  font-weight: 700;
+}
+
+.cargo-prod-reward {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #4ade80;
+}
+
+.cargo-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.cargo-hint {
+  font-size: 12px;
+  color: var(--hud-muted);
+}
+
+.cargo-start-btn {
+  width: auto;
+  min-width: 195px;
+  padding: 11px 18px;
+}
+
+.hud-shop-btn {
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  margin-left: 6px;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.hud-shop-btn:hover {
+  background: rgba(245, 158, 11, 0.28);
+  transform: translateY(-1px);
+}
+
+.dev-money-btn {
+  color: #4ade80;
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0 7px 7px 0;
+  margin-left: 2px;
+}
+
+/* Equipment Shop Modal */
+.shop-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 28;
+  background: rgba(9, 13, 20, 0.68);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.shop-modal {
+  width: min(920px, calc(100vw - 28px));
+  max-height: calc(100vh - 36px);
+  display: flex;
+  flex-direction: column;
+  background: rgba(15, 20, 29, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 20px;
+  padding: 22px 24px;
+  color: var(--hud-text);
+  box-shadow: 0 26px 70px rgba(0, 0, 0, 0.58);
+}
+
+.shop-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.shop-modal-header h2 {
+  font-size: 22px;
+  margin: 4px 0;
+}
+
+.shop-modal-header p {
+  font-size: 12.5px;
+  color: var(--hud-muted);
+}
+
+.shop-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.shop-balance {
+  font-size: 16px;
+  font-weight: 800;
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.14);
+  border: 1px solid rgba(74, 222, 128, 0.3);
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-close-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--hud-border);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--hud-text);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.shop-close-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.shop-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 12px;
+}
+
+.shop-alert-box {
+  background: rgba(239, 68, 68, 0.18);
+  border: 1.5px solid rgba(248, 113, 113, 0.65);
+  color: #fecaca;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 10px 14px;
+  border-radius: 11px;
+  margin-bottom: 14px;
+  animation: tutorialSlideIn 0.2s ease-out;
+}
+
+.shop-tab {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--hud-muted);
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.shop-tab:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--hud-text);
+}
+
+.shop-tab.active {
+  background: #f59e0b;
+  border-color: #f59e0b;
+  color: #111827;
+}
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 14px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.shop-card {
+  display: flex;
+  flex-direction: column;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  overflow: hidden;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.shop-card:hover {
+  border-color: rgba(245, 158, 11, 0.45);
+  transform: translateY(-1px);
+}
+
+.shop-card.is-active {
+  border-color: #4ade80;
+  box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.35);
+}
+
+.shop-card-media {
+  position: relative;
+  height: 146px;
+  padding: 10px 14px;
+  background: linear-gradient(145deg, #1b2434, #101622);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.shop-card-media img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.shop-card-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.shop-card-fallback svg {
+  width: 132px;
+  height: 62px;
+}
+
+.shop-card-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  color: #fbbf24;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+}
+
+.shop-card-body {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 6px;
+}
+
+.shop-card-brand {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--hud-muted);
+}
+
+.shop-card-title {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.shop-card-specs {
+  font-size: 11.5px;
+  color: var(--hud-muted);
+}
+
+.shop-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 2px 0 6px;
+}
+
+.shop-cargo-chip {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--hud-text);
+}
+
+.shop-card-btn {
+  margin-top: auto;
+  width: 100%;
+  border: none;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  color: #ffffff;
+}
+
+.shop-card-btn:disabled {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--hud-muted);
+  cursor: not-allowed;
+}
+
+.shop-card-btn.equip {
+  background: #2563eb;
+}
+
+.shop-card-btn.equipped {
+  background: rgba(74, 222, 128, 0.18);
+  color: #4ade80;
+  border: 1px solid rgba(74, 222, 128, 0.4);
+  cursor: default;
+}
+
+.cargo-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Price fluctuation badges on cargo cards */
+.price-trend {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 5px;
+  margin-left: 4px;
+}
+
+.price-trend.up {
+  background: rgba(74, 222, 128, 0.18);
+  color: #4ade80;
+}
+
+.price-trend.down {
+  background: rgba(248, 113, 113, 0.18);
+  color: #f87171;
+}
+
+.price-trend.flat {
+  background: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
+
