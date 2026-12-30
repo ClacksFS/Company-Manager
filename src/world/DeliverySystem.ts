@@ -303,6 +303,10 @@ export class DeliverySystem {
   private vanRoot: THREE.Group;
   private vanExterior: THREE.Group;
   private vanPaintMat: THREE.MeshLambertMaterial;
+  private readonly headlightRig = new THREE.Group();
+  private readonly headlightSpot: THREE.SpotLight;
+  private readonly headlightTarget = new THREE.Object3D();
+  private readonly headlightBeamMat: THREE.MeshBasicMaterial;
   private readonly parkedFleetGroup = new THREE.Group();
   private readonly animatedTractors: AnimatedTractor[] = [];
   private readonly lowDetailBuildingsGroup = new THREE.Group();
@@ -487,6 +491,31 @@ export class DeliverySystem {
     this.vanGroup.add(this.vanRoot);
     this.group.add(this.vanGroup);
 
+    // 4. Functional vehicle headlights (SpotLight + soft translucent light cones) for dusk & night driving
+    this.headlightSpot = new THREE.SpotLight(0xfff6d6, 0, 58, Math.PI * 0.24, 0.55, 1.35);
+    this.headlightSpot.position.set(0, 1.15, 2.5);
+    this.headlightTarget.position.set(0, 0.1, 24);
+    this.headlightSpot.target = this.headlightTarget;
+
+    this.headlightBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xfff5c2,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const beamGeom = new THREE.ConeGeometry(2.6, 15, 12, 1, true);
+    beamGeom.rotateX(-Math.PI / 2);
+    for (const sx of [-0.68, 0.68]) {
+      const cone = new THREE.Mesh(beamGeom, this.headlightBeamMat);
+      cone.position.set(sx, 0.72, 9.8);
+      this.headlightRig.add(cone);
+    }
+    this.headlightRig.add(this.headlightSpot, this.headlightTarget);
+    this.headlightRig.visible = false;
+    this.group.add(this.headlightRig);
+
     this.parkedFleetGroup.name = 'ParkedFleetVehicles';
     this.group.add(this.parkedFleetGroup);
 
@@ -584,6 +613,22 @@ export class DeliverySystem {
 
   public isVehicleVisible(): boolean {
     return this.vanRoot.visible;
+  }
+
+  /**
+   * Turns vehicle headlights on smoothly at dusk/night and syncs them with the active vehicle's heading.
+   */
+  public setHeadlightsFactor(nightFactor: number): void {
+    const active = this.vanRoot.visible && nightFactor > 0.12;
+    this.headlightRig.visible = active;
+    if (!active) {
+      this.headlightSpot.intensity = 0;
+      return;
+    }
+    this.headlightRig.position.copy(this.vanRoot.position);
+    this.headlightRig.rotation.y = this.vanRoot.rotation.y;
+    this.headlightSpot.intensity = nightFactor * 28;
+    this.headlightBeamMat.opacity = this.isInteriorMode ? 0 : nightFactor * 0.13;
   }
 
   /**

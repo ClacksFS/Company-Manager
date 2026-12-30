@@ -20,12 +20,15 @@ import { DeliverySystem, type CargoLoadOption, type DeliverySnapshot } from './w
 import { LabelManager } from './world/LabelManager';
 import { createRealisticTerrain } from './world/LanduseBuilder';
 import { createRoadNetworkMesh } from './world/RoadNetworkBuilder';
+import { PedestrianSystem } from './world/PedestrianSystem';
 import {
   FLEET_COLORS,
   loadCompanyProfile,
   saveCompanyProfile,
   type CompanyProfile,
 } from './world/SaveManager';
+import { SkyDayNightSystem } from './world/SkyDayNightSystem';
+import { StreetLampSystem } from './world/StreetLampSystem';
 import { TrafficTester } from './world/TrafficTester';
 import { createDecorativeHousesMesh, createStreetTreesMesh } from './world/TownHousesBuilder';
 import { TutorialManager } from './world/TutorialManager';
@@ -35,6 +38,8 @@ async function bootstrap(): Promise<void> {
   const labelsLayer = document.getElementById('labels-layer') as HTMLDivElement;
   const vehicleGpsPinEl = document.getElementById('vehicle-gps-pin') as HTMLImageElement;
   const btnDevFps = document.getElementById('btn-dev-fps') as HTMLButtonElement | null;
+  const btnDevTime = document.getElementById('btn-dev-time') as HTMLButtonElement | null;
+  const btnDevAuto = document.getElementById('btn-dev-auto') as HTMLButtonElement | null;
   const fpsCounterEl = document.getElementById('fps-counter') as HTMLDivElement | null;
 
   // Menu elements
@@ -138,6 +143,8 @@ async function bootstrap(): Promise<void> {
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xcfe0ec);
@@ -150,13 +157,20 @@ async function bootstrap(): Promise<void> {
     15000,
   );
 
-  // Clean lightweight daylight lighting (no real-time shadows)
+  // Clean lightweight daylight lighting (no real-time shadows) + dynamic Day/Night Skybox
   const hemiLight = new THREE.HemisphereLight(0xffffff, 0xc7c2ae, 1.08);
   scene.add(hemiLight);
 
   const dirLight = new THREE.DirectionalLight(0xfff8eb, 0.78);
   dirLight.position.set(600, 1200, 450);
   scene.add(dirLight);
+
+  const skyDayNight = new SkyDayNightSystem(scene, dirLight, hemiLight);
+  scene.add(skyDayNight.group);
+
+  btnDevTime?.addEventListener('click', () => {
+    skyDayNight.cyclePresetPhase();
+  });
 
   const cameraController = new CameraController(camera, canvas);
   const labelManager = new LabelManager(labelsLayer);
@@ -278,6 +292,8 @@ async function bootstrap(): Promise<void> {
   let totalRoads = 0;
   const allHighwayRefs = new Set<string>();
   let trafficTester: TrafficTester | null = null;
+  let pedestrianSystem: PedestrianSystem | null = null;
+  let streetLampSystem: StreetLampSystem | null = null;
   let deliverySystem: DeliverySystem | null = null;
   let decorativeHousesLod: { updateLod: (cameraPos: THREE.Vector3) => void } | null = null;
   let streetTreesLod: { updateLod: (cameraPos: THREE.Vector3) => void } | null = null;
@@ -846,6 +862,12 @@ async function bootstrap(): Promise<void> {
       trafficTester = new TrafficTester(regionData, 30);
       scene.add(trafficTester.group);
 
+      pedestrianSystem = new PedestrianSystem(regionData, 34);
+      scene.add(pedestrianSystem.group);
+
+      streetLampSystem = new StreetLampSystem(regionData, 34);
+      scene.add(streetLampSystem.group);
+
       deliverySystem = new DeliverySystem(regionData, updateDeliveryUi);
       scene.add(deliverySystem.group);
       labelManager.addDeliveryLocations(deliverySystem.getLocations());
@@ -1076,6 +1098,14 @@ async function bootstrap(): Promise<void> {
     }
   });
 
+  let devAutoPlay = false;
+  let devAutoCooldown = 0;
+  btnDevAuto?.addEventListener('click', () => {
+    devAutoPlay = !devAutoPlay;
+    btnDevAuto.classList.toggle('active', devAutoPlay);
+    devAutoCooldown = 0;
+  });
+
   let showFpsCounter = false;
   let fpsFrameCount = 0;
   let fpsAccumTime = 0;
@@ -1164,6 +1194,7 @@ async function bootstrap(): Promise<void> {
   let lastLabelsOpacity = '';
   let lastCompassYaw = '';
   let lastReadoutText = '';
+  let lastTimeText = '';
   let lastPinWidth = 0;
   let lastPinVisible = false;
 
@@ -1188,14 +1219,46 @@ async function bootstrap(): Promise<void> {
 
     if (!inMainMenu) {
       deliverySystem?.update(simDt, dt);
+      // DEV Auto-Play mode: automatically loads the best cargo at Base HQ and completes deliveries
+      if (devAutoPlay && deliverySystem && !mustEquipFirstVehicle) {
+        devAutoCooldown -= dt;
+        if (devAutoCooldown <= 0) {
+          if (isWaitingLoadAtBase) {
+            const opts = deliverySystem.getCargoLoadOptions();
+            if (opts.length > 0) {
+              const best = [...opts].sort((a, b) => b.totalReward - a.totalReward)[0];
+              cargoModalEl.classList.add('hidden');
+              deliverySystem.startRoute(best);
+              devAutoCooldown = 0.6;
+            }
+          } else if (!deliveryCardEl.classList.contains('hidden')) {
+            deliverySystem.triggerDeliveryAction();
+            devAutoCooldown = 0.6;
+          }
+        }
+      }
     }
 
     const vanAnchor = deliverySystem?.getCameraAnchor();
     cameraController.update(dt, vanAnchor);
+    skyDayNight.update(simDt, camera.position);
+    const nightFactor = skyDayNight.getNightFactor();
+    streetLampSystem?.update(camera.position, nightFactor);
+    deliverySystem?.setHeadlightsFactor(nightFactor);
+    if (btnDevTime) {
+      const snap = skyDayNight.getSnapshot();
+      const nextTimeText = `${snap.phaseIcon} ${snap.timeLabel}`;
+      if (nextTimeText !== lastTimeText) {
+        btnDevTime.textContent = nextTimeText;
+        btnDevTime.title = `${snap.phaseName} (${snap.timeLabel}) — Clique para alternar horário`;
+        lastTimeText = nextTimeText;
+      }
+    }
 
-    // Dynamic per-object 3D camera-distance LOD & 70m traffic culling
+    // Dynamic per-object 3D camera-distance LOD, 70m traffic culling, and chase/cabin-only pedestrians
     const camDist = cameraController.getDistanceMeters();
     const camAlt = cameraController.getAltitudeMeters();
+    const camMode = cameraController.getMode();
     const showTraffic = !inMainMenu && (camDist <= 70 || camAlt <= 70);
     if (trafficTester) {
       trafficTester.group.visible = showTraffic;
@@ -1204,6 +1267,8 @@ async function bootstrap(): Promise<void> {
         trafficTester.updateVisibilityByCamera(camera.position, 175);
       }
     }
+    const showPedestrians = !inMainMenu && (camMode === 'chase' || camMode === 'interior');
+    pedestrianSystem?.update(simDt, showPedestrians, camera.position, 135);
     decorativeHousesLod?.updateLod(camera.position);
     streetTreesLod?.updateLod(camera.position);
     deliverySystem?.updateLod(camera.position);

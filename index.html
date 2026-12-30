@@ -201,22 +201,19 @@
         </div>
       </div>
 
-      <!-- Minimalist interior cabin windshield & dashboard overlay -->
+      <!-- Stylized 2D Cartoon Van Cabin Overlay (Sprinter-inspired, logo-free, 100.7 Cidade FM radio) -->
       <div class="cabin-overlay hidden" id="cabin-overlay" aria-hidden="true">
-        <div class="cabin-pillar cabin-pillar-left"></div>
-        <div class="cabin-pillar cabin-pillar-right"></div>
-        <div class="cabin-roof-visor">
-          <div class="cabin-mirror"></div>
-        </div>
-        <div class="cabin-dashboard">
-          <div class="cabin-wheel">
-            <div class="cabin-wheel-hub"></div>
-          </div>
-          <div class="cabin-gps">
-            <span class="gps-label">ROTA AUTOMÁTICA</span>
-            <strong id="cabin-gps-target">—</strong>
-            <span id="cabin-gps-dist">— m</span>
-          </div>
+        <img
+          class="cabin-svg-frame"
+          src="/ui/van-cabin.svg"
+          alt="Cabine da Van"
+          draggable="false"
+        />
+        <!-- Compact route readout tucked cleanly beside the dashboard (keeps main.ts GPS target synced) -->
+        <div class="cabin-route-chip">
+          <span class="gps-label">ROTA</span>
+          <strong id="cabin-gps-target">—</strong>
+          <span id="cabin-gps-dist">— m</span>
         </div>
       </div>
 
@@ -251,6 +248,8 @@
             <button class="speed-btn" data-speed="25">25x</button>
             <button class="speed-btn" data-speed="50">50x</button>
             <button class="speed-btn dev-money-btn" id="btn-dev-money" title="Adicionar € 10.000 para testes">+€10k</button>
+            <button class="speed-btn" id="btn-dev-time" title="Alternar horário (Amanhecer / Dia / Entardecer / Noite)">☀️ 09:30</button>
+            <button class="speed-btn" id="btn-dev-auto" title="Modo automático DEV: carrega e entrega sozinho em loop">🤖 Auto</button>
             <button class="speed-btn" id="btn-dev-fps" title="Ativar/desativar contador de FPS na tela">FPS</button>
           </div>
           <div class="camera-switcher" role="group" aria-label="Modo de câmera">

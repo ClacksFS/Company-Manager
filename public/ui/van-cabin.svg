@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+  <defs>
+    <linearGradient id="pillarL" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#374151"/>
+      <stop offset="55%" stop-color="#64748b"/>
+      <stop offset="100%" stop-color="#1f2937"/>
+    </linearGradient>
+    <linearGradient id="pillarR" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1f2937"/>
+      <stop offset="45%" stop-color="#64748b"/>
+      <stop offset="100%" stop-color="#374151"/>
+    </linearGradient>
+    <linearGradient id="dashTop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3d4756"/>
+      <stop offset="42%" stop-color="#27303d"/>
+      <stop offset="100%" stop-color="#161d27"/>
+    </linearGradient>
+    <linearGradient id="silverTrim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#7c8a9b"/>
+      <stop offset="50%" stop-color="#a8b4c2"/>
+      <stop offset="100%" stop-color="#6b7888"/>
+    </linearGradient>
+    <linearGradient id="wheelRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3b4554"/>
+      <stop offset="50%" stop-color="#1f2632"/>
+      <stop offset="100%" stop-color="#11161d"/>
+    </linearGradient>
+    <linearGradient id="radioScreen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f2b46"/>
+      <stop offset="100%" stop-color="#071524"/>
+    </linearGradient>
+    <linearGradient id="mirrorGlass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7ca6c9" stop-opacity="0.55"/>
+      <stop offset="60%" stop-color="#334155" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0.9"/>
+    </linearGradient>
+    <filter id="softShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <!-- ==================== TOP HEADLINER & REARVIEW MIRROR (SHIFTED SLIGHTLY RIGHT FOR DRIVER SEAT POV) ==================== -->
+  <path d="M 0 0 L 1600 0 L 1600 34 Q 800 14 0 34 Z" fill="#2b3442" stroke="#11161f" stroke-width="4"/>
+  <rect x="986" y="14" width="26" height="22" rx="5" fill="#181f29" stroke="#0b0f16" stroke-width="3"/>
+  <g filter="url(#softShadow)">
+    <rect x="904" y="30" width="190" height="52" rx="13" fill="#1e2633" stroke="#0f141c" stroke-width="4"/>
+    <rect x="913" y="37" width="172" height="38" rx="8" fill="url(#mirrorGlass)" stroke="#475569" stroke-width="2"/>
+  </g>
+
+  <!-- ==================== LEFT DRIVER SIDE MIRROR ==================== -->
+  <g filter="url(#softShadow)">
+    <path d="M 52 630 L 14 612 L 14 522 L 62 508 Z" fill="#1b232f" stroke="#0f141c" stroke-width="4"/>
+    <rect x="8" y="514" width="52" height="102" rx="10" fill="#1f2937" stroke="#0f141c" stroke-width="4"/>
+    <rect x="15" y="522" width="38" height="60" rx="5" fill="url(#mirrorGlass)"/>
+    <rect x="15" y="586" width="38" height="22" rx="4" fill="url(#mirrorGlass)"/>
+  </g>
+
+  <!-- ==================== LEFT & RIGHT A-PILLARS (DRIVER POV: CLOSER TO LEFT PILLAR) ==================== -->
+  <!-- Left A-pillar -->
+  <path d="M 0 0 L 58 0 L 190 662 L 116 676 L 0 265 Z" fill="url(#pillarL)" stroke="#11161f" stroke-width="5"/>
+  <!-- Interior grab handle -->
+  <rect x="96" y="395" width="18" height="118" rx="9" fill="#222a36" stroke="#0f141c" stroke-width="3.5" transform="rotate(-13 105 454)"/>
+  <!-- Left door sill -->
+  <path d="M 0 652 L 145 674 L 152 900 L 0 900 Z" fill="#3a4555" stroke="#11161f" stroke-width="5"/>
+  <path d="M 0 718 L 130 742 L 134 900 L 0 900 Z" fill="#28313f" stroke="#11161f" stroke-width="4"/>
+
+  <!-- Far right A-pillar (wider windshield view to the right from driver's seat) -->
+  <path d="M 1600 0 L 1554 0 L 1468 656 L 1538 670 L 1600 320 Z" fill="url(#pillarR)" stroke="#11161f" stroke-width="5"/>
+  <path d="M 1600 648 L 1502 666 L 1495 900 L 1600 900 Z" fill="#3a4555" stroke="#11161f" stroke-width="5"/>
+
+  <!-- ==================== SUBTLE WINDSHIELD WIPERS AT BASE ==================== -->
+  <path d="M 320 650 L 660 636" stroke="#11161f" stroke-width="7" stroke-linecap="round"/>
+  <path d="M 940 638 L 1280 652" stroke="#11161f" stroke-width="7" stroke-linecap="round"/>
+
+  <!-- ==================== MAIN SPRINTER DASHBOARD (LOWER FOR HIGHER DRIVER SEAT POV, NO GPS ON TOP!) ==================== -->
+  <path d="M 116 664 Q 560 618 1060 628 Q 1320 634 1520 662 L 1520 900 L 116 900 Z" fill="url(#dashTop)" stroke="#11161f" stroke-width="5"/>
+
+  <!-- Passenger-side upper tray & dash panel on far right -->
+  <path d="M 1265 654 L 1484 666 L 1476 694 L 1264 686 Z" fill="#171e29" stroke="#0f141c" stroke-width="3.5"/>
+  <path d="M 1258 700 L 1510 708 L 1504 824 L 1258 830 Z" fill="#2f3948" stroke="#11161f" stroke-width="4"/>
+  <!-- Passenger side air vent -->
+  <rect x="1426" y="722" width="58" height="50" rx="7" fill="#141a23" stroke="#0f141c" stroke-width="3"/>
+  <line x1="1432" y1="734" x2="1478" y2="734" stroke="#475569" stroke-width="3"/>
+  <line x1="1432" y1="746" x2="1478" y2="746" stroke="#475569" stroke-width="3"/>
+  <line x1="1432" y1="758" x2="1478" y2="758" stroke="#475569" stroke-width="3"/>
+
+  <!-- Driver far-left air vent -->
+  <rect x="158" y="724" width="60" height="54" rx="7" fill="#141a23" stroke="#0f141c" stroke-width="3"/>
+  <line x1="164" y1="737" x2="212" y2="737" stroke="#475569" stroke-width="3"/>
+  <line x1="164" y1="749" x2="212" y2="749" stroke="#475569" stroke-width="3"/>
+  <line x1="164" y1="761" x2="212" y2="761" stroke="#475569" stroke-width="3"/>
+
+  <!-- ==================== SPRINTER SILVER CENTER CONSOLE WITH INTEGRATED "100.7 CIDADE FM" RADIO ==================== -->
+  <g filter="url(#softShadow)">
+    <!-- Vertical silver Sprinter console surround positioned to the driver's right -->
+    <path d="M 926 644 Q 1084 634 1242 644 L 1262 900 L 906 900 Z" fill="url(#silverTrim)" stroke="#11161f" stroke-width="4.5"/>
+    <!-- Inner dark center stack -->
+    <rect x="974" y="666" width="220" height="234" rx="12" fill="#1a212c" stroke="#11161f" stroke-width="4"/>
+
+    <!-- Tall vertical left & right Sprinter air vents -->
+    <rect x="926" y="682" width="38" height="128" rx="6" fill="#131822" stroke="#0f141c" stroke-width="3"/>
+    <rect x="1204" y="682" width="38" height="128" rx="6" fill="#131822" stroke="#0f141c" stroke-width="3"/>
+    <g stroke="#475569" stroke-width="3">
+      <line x1="932" y1="698" x2="958" y2="698"/><line x1="932" y1="714" x2="958" y2="714"/>
+      <line x1="932" y1="730" x2="958" y2="730"/><line x1="932" y1="746" x2="958" y2="746"/>
+      <line x1="932" y1="762" x2="958" y2="762"/><line x1="932" y1="778" x2="958" y2="778"/>
+      <line x1="932" y1="794" x2="958" y2="794"/>
+      <line x1="1210" y1="698" x2="1236" y2="698"/><line x1="1210" y1="714" x2="1236" y2="714"/>
+      <line x1="1210" y1="730" x2="1236" y2="730"/><line x1="1210" y1="746" x2="1236" y2="746"/>
+      <line x1="1210" y1="762" x2="1236" y2="762"/><line x1="1210" y1="778" x2="1236" y2="778"/>
+      <line x1="1210" y1="794" x2="1236" y2="794"/>
+    </g>
+
+    <!-- INTEGRATED CAR RADIO IN THE RECTANGULAR CONSOLE SLOT ("100.7 CIDADE FM") -->
+    <rect x="988" y="680" width="192" height="86" rx="8" fill="#232c3a" stroke="#0f141c" stroke-width="3.5"/>
+    <!-- Left & Right physical rotary radio knobs -->
+    <circle cx="1006" cy="723" r="11" fill="#151b24" stroke="#64748b" stroke-width="2.2"/>
+    <circle cx="1162" cy="723" r="11" fill="#151b24" stroke="#64748b" stroke-width="2.2"/>
+    <!-- Glowing digital radio screen right in the middle of the console stereo -->
+    <rect x="1024" y="688" width="120" height="58" rx="6" fill="url(#radioScreen)" stroke="#38bdf8" stroke-width="1.8"/>
+    <text x="1031" y="700" fill="#38bdf8" font-family="Segoe UI, sans-serif" font-size="8.5" font-weight="800" letter-spacing="0.8">FM STEREO</text>
+    <circle cx="1136" cy="697" r="3" fill="#4ade80"/>
+    <text x="1084" y="721" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, sans-serif" font-size="21" font-weight="900" letter-spacing="0.8">100.7</text>
+    <text x="1084" y="736" text-anchor="middle" fill="#fbbf24" font-family="Segoe UI, sans-serif" font-size="11.5" font-weight="800" letter-spacing="1.1">CIDADE FM</text>
+    <!-- Preset buttons strip under screen -->
+    <rect x="1026" y="751" width="22" height="8" rx="2.5" fill="#374151" stroke="#0f141c" stroke-width="1.2"/>
+    <rect x="1054" y="751" width="22" height="8" rx="2.5" fill="#374151" stroke="#0f141c" stroke-width="1.2"/>
+    <rect x="1092" y="751" width="22" height="8" rx="2.5" fill="#374151" stroke="#0f141c" stroke-width="1.2"/>
+    <rect x="1120" y="751" width="22" height="8" rx="2.5" fill="#374151" stroke="#0f141c" stroke-width="1.2"/>
+
+    <!-- Storage cubby slot below radio -->
+    <rect x="988" y="774" width="192" height="24" rx="5" fill="#10151e" stroke="#0f141c" stroke-width="2.5"/>
+
+    <!-- 3 round climate control dials -->
+    <circle cx="1026" cy="832" r="20" fill="#26303f" stroke="#0f141c" stroke-width="3.5"/>
+    <circle cx="1026" cy="832" r="11" fill="#151b24" stroke="#64748b" stroke-width="2"/>
+    <circle cx="1084" cy="832" r="20" fill="#26303f" stroke="#0f141c" stroke-width="3.5"/>
+    <circle cx="1084" cy="832" r="11" fill="#151b24" stroke="#64748b" stroke-width="2"/>
+    <circle cx="1142" cy="832" r="20" fill="#26303f" stroke="#0f141c" stroke-width="3.5"/>
+    <circle cx="1142" cy="832" r="11" fill="#151b24" stroke="#64748b" stroke-width="2"/>
+
+    <!-- Hazard triangle button -->
+    <rect x="1068" y="866" width="32" height="19" rx="4" fill="#dc2626" stroke="#0f141c" stroke-width="2.5"/>
+    <polygon points="1084,870 1076,881 1092,881" fill="none" stroke="#ffffff" stroke-width="2"/>
+
+    <!-- Iconic Sprinter dashboard-mounted gear shifter on lower-left of center console -->
+    <path d="M 946 900 Q 960 854 984 854 Q 1012 854 1024 900 Z" fill="#1e2530" stroke="#0f141c" stroke-width="4"/>
+    <ellipse cx="985" cy="844" rx="20" ry="23" fill="#2e3847" stroke="#0f141c" stroke-width="4"/>
+    <ellipse cx="985" cy="837" rx="12" ry="8" fill="#475569" stroke="#1e293b" stroke-width="2"/>
+  </g>
+
+  <!-- ==================== INSTRUMENT CLUSTER (CENTERED IN FRONT OF DRIVER) ==================== -->
+  <path d="M 380 714 Q 545 628 710 714 L 702 832 L 388 832 Z" fill="#141a23" stroke="#0f141c" stroke-width="5"/>
+  <!-- Left Speedometer -->
+  <circle cx="476" cy="760" r="52" fill="#0b1018" stroke="#64748b" stroke-width="4"/>
+  <circle cx="476" cy="760" r="42" fill="none" stroke="#334155" stroke-width="2" stroke-dasharray="4 6"/>
+  <line x1="476" y1="760" x2="500" y2="730" stroke="#f97316" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="476" cy="760" r="8" fill="#475569"/>
+  <!-- Central Sprinter orange digital display -->
+  <rect x="533" y="720" width="24" height="50" rx="4" fill="#ea580c" stroke="#0f141c" stroke-width="2.5"/>
+  <line x1="538" y1="734" x2="552" y2="734" stroke="#fef3c7" stroke-width="2.5"/>
+  <line x1="538" y1="745" x2="550" y2="745" stroke="#fef3c7" stroke-width="2.5"/>
+  <line x1="540" y1="757" x2="550" y2="757" stroke="#fde68a" stroke-width="2"/>
+  <!-- Right Tachometer -->
+  <circle cx="614" cy="760" r="52" fill="#0b1018" stroke="#64748b" stroke-width="4"/>
+  <circle cx="614" cy="760" r="42" fill="none" stroke="#334155" stroke-width="2" stroke-dasharray="4 6"/>
+  <line x1="614" y1="760" x2="592" y2="730" stroke="#f97316" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="614" cy="760" r="8" fill="#475569"/>
+
+  <!-- ==================== STATIC 4-SPOKE CARTOON STEERING WHEEL (DRIVER POV, NO MERCEDES LOGO!) ==================== -->
+  <g filter="url(#softShadow)">
+    <!-- Turn signal stalk -->
+    <rect x="374" y="762" width="54" height="14" rx="6" fill="#181f29" stroke="#0f141c" stroke-width="3" transform="rotate(8 401 769)"/>
+    <!-- Outer wheel rim -->
+    <circle cx="545" cy="836" r="176" fill="none" stroke="#0f141c" stroke-width="44"/>
+    <circle cx="545" cy="836" r="176" fill="none" stroke="url(#wheelRim)" stroke-width="34"/>
+    <circle cx="545" cy="836" r="160" fill="none" stroke="#475569" stroke-width="2" opacity="0.45"/>
+
+    <!-- Left & Right spokes -->
+    <path d="M 384 820 L 482 820 L 482 870 L 396 874 Z" fill="#273140" stroke="#0f141c" stroke-width="4"/>
+    <path d="M 706 820 L 608 820 L 608 870 L 694 874 Z" fill="#273140" stroke="#0f141c" stroke-width="4"/>
+    <!-- Lower twin spokes -->
+    <path d="M 488 886 L 524 886 L 514 960 L 478 960 Z" fill="#273140" stroke="#0f141c" stroke-width="4"/>
+    <path d="M 602 886 L 566 886 L 576 960 L 612 960 Z" fill="#273140" stroke="#0f141c" stroke-width="4"/>
+
+    <!-- Multi-function thumb buttons -->
+    <rect x="414" y="832" width="28" height="24" rx="6" fill="#161c26" stroke="#475569" stroke-width="2"/>
+    <rect x="648" y="832" width="28" height="24" rx="6" fill="#161c26" stroke="#475569" stroke-width="2"/>
+
+    <!-- Clean BLANK center airbag hub (NO Mercedes logo!) -->
+    <path d="M 478 806 Q 545 788 612 806 Q 624 854 604 898 Q 545 918 486 898 Q 466 854 478 806 Z" fill="#2b3444" stroke="#0f141c" stroke-width="4.5"/>
+    <path d="M 494 820 Q 545 808 596 820" fill="none" stroke="#475569" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+</svg>

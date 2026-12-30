@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CompanySector, FarmStyle } from './DeliveryLocationsConfig.ts';
+import { getStuccoWallTexture } from './TerrainTextureFactory.ts';
 
 export interface AnimatedTractor {
   mesh: THREE.Group;
@@ -349,10 +350,19 @@ export function buildDetailedSupermarketModel(accentHex = 0x0f9f6e): THREE.Group
 
 export type HouseColorVariant = 0 | 1 | 2 | 3 | 4;
 
-// Shared house geometries & materials across all 69 residential buildings -> drastically reduces VRAM & startup cost
-const HOUSE_WALL_MATS = [0xf7f4ec, 0xf1d592, 0xe8b49a, 0xbcdff5, 0xc2e6c4].map(
-  (c) => new THREE.MeshLambertMaterial({ color: c }),
-);
+// Shared house geometries & materials across all residential buildings -> drastically reduces VRAM & startup cost
+const HOUSE_WALL_COLORS = [0xf7f4ec, 0xf1d592, 0xe8b49a, 0xbcdff5, 0xc2e6c4];
+let cachedHouseWallMats: THREE.MeshLambertMaterial[] | null = null;
+function getHouseWallMaterials(): THREE.MeshLambertMaterial[] {
+  if (cachedHouseWallMats) return cachedHouseWallMats;
+  const stuccoTex = getStuccoWallTexture();
+  cachedHouseWallMats = HOUSE_WALL_COLORS.map((c) =>
+    stuccoTex
+      ? new THREE.MeshLambertMaterial({ color: c, map: stuccoTex })
+      : new THREE.MeshLambertMaterial({ color: c }),
+  );
+  return cachedHouseWallMats;
+}
 const HOUSE_SHUTTER_MATS = [0x2b6cb0, 0x2f855a, 0x8b2c2c, 0x1e40af, 0x166534].map(
   (c) => new THREE.MeshLambertMaterial({ color: c }),
 );
@@ -392,7 +402,7 @@ export function buildDetailedSpanishHouseModel(variant: HouseColorVariant = 0): 
   const g = new THREE.Group();
 
   const idx = variant % 5;
-  const wallMat = HOUSE_WALL_MATS[idx];
+  const wallMat = getHouseWallMaterials()[idx];
   const shutterMat = HOUSE_SHUTTER_MATS[idx];
 
   const lawn = new THREE.Mesh(HOUSE_GEOMS.lawn, HOUSE_LAWN_MAT);

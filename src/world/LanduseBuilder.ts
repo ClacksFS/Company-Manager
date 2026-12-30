@@ -14,9 +14,9 @@ const CATEGORY_CONFIG: Record<LanduseCategory, CategoryRenderConfig> = {
   scrub: { yOffset: -0.056, tileSizeMeters: 120, textureKey: 'scrub' },
   orchard: { yOffset: -0.052, tileSizeMeters: 110, textureKey: 'orchard' },
   wood: { yOffset: -0.048, tileSizeMeters: 110, textureKey: 'wood' },
-  urban: { yOffset: -0.036, tileSizeMeters: 90, textureKey: 'urban' },
-  commercial: { yOffset: -0.032, tileSizeMeters: 90, textureKey: 'commercial' },
-  industrial: { yOffset: -0.030, tileSizeMeters: 90, textureKey: 'industrial' },
+  urban: { yOffset: -0.036, tileSizeMeters: 28, textureKey: 'urban' },
+  commercial: { yOffset: -0.032, tileSizeMeters: 28, textureKey: 'commercial' },
+  industrial: { yOffset: -0.030, tileSizeMeters: 32, textureKey: 'industrial' },
   water: { yOffset: -0.015, tileSizeMeters: 100, textureKey: 'water' },
 };
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { RegionMapData, RoadSegment } from '../types/map';
+import { getAsphaltTexture, getSidewalkTexture } from './TerrainTextureFactory';
 
 interface RoadStyle {
   tier: string;
@@ -96,6 +97,7 @@ function classifyRoad(road: RoadSegment): RoadStyle {
 
 class MeshAccumulator {
   public readonly positions: number[] = [];
+  public readonly uvs: number[] = [];
 
   public addQuad(
     ax: number,
@@ -112,9 +114,20 @@ class MeshAccumulator {
     this.positions.push(ax, y, az, dx, y, dz, cx, y, cz);
     // Triangle 2: A -> C -> B (CCW when looking from +Y, normal points +Y)
     this.positions.push(ax, y, az, cx, y, cz, bx, y, bz);
+    // World-space metric UVs (1 tile = 14m) so asphalt grain is crisp and distortion-free everywhere
+    const uvScale = 1 / 14;
+    this.uvs.push(
+      ax * uvScale, az * uvScale,
+      dx * uvScale, dz * uvScale,
+      cx * uvScale, cz * uvScale,
+      ax * uvScale, az * uvScale,
+      cx * uvScale, cz * uvScale,
+      bx * uvScale, bz * uvScale,
+    );
   }
 
   public addDisc(cx: number, cz: number, radius: number, y: number, segments = 10): void {
+    const uvScale = 1 / 14;
     for (let i = 0; i < segments; i++) {
       const a0 = (i / segments) * Math.PI * 2;
       const a1 = ((i + 1) / segments) * Math.PI * 2;
@@ -124,6 +137,11 @@ class MeshAccumulator {
       const z1 = cz + Math.sin(a1) * radius;
       // CCW from +Y means decreasing angle in XZ (since +Z is down)
       this.positions.push(cx, y, cz, x1, y, z1, x0, y, z0);
+      this.uvs.push(
+        cx * uvScale, cz * uvScale,
+        x1 * uvScale, z1 * uvScale,
+        x0 * uvScale, z0 * uvScale,
+      );
     }
   }
 
@@ -195,15 +213,23 @@ class MeshAccumulator {
     }
   }
 
-  public toMesh(color: number, polygonOffsetFactor = 0): THREE.Mesh | null {
+  public toMesh(
+    color: number,
+    polygonOffsetFactor = 0,
+    map: THREE.Texture | null = null,
+  ): THREE.Mesh | null {
     if (this.positions.length === 0) return null;
 
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
+    if (map && this.uvs.length > 0) {
+      geom.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
+    }
     geom.computeVertexNormals();
 
     const mat = new THREE.MeshLambertMaterial({
       color,
+      map,
       polygonOffset: polygonOffsetFactor !== 0,
       polygonOffsetFactor,
       polygonOffsetUnits: polygonOffsetFactor,
@@ -262,14 +288,19 @@ export function createRoadNetworkMesh(region: RegionMapData): THREE.Group {
     }
   }
 
-  // Emit batched meshes (only ~12 draw calls for the entire town!)
+  // Emit batched meshes with crisp procedural asphalt & sidewalk textures (~12 draw calls for the entire town!)
+  const asphaltTex = getAsphaltTexture();
+  const sidewalkTex = getSidewalkTexture();
   for (const tier of tiers) {
     const style = ROAD_STYLES[tier];
+    const useSidewalk = tier === 'street' || tier === 'service';
 
-    const shoulderMesh = shouldersByTier.get(tier)!.toMesh(style.shoulderColor, 1);
+    const shoulderMesh = shouldersByTier
+      .get(tier)!
+      .toMesh(useSidewalk ? 0xdbe0e6 : style.shoulderColor, 1, useSidewalk ? sidewalkTex : null);
     if (shoulderMesh) group.add(shoulderMesh);
 
-    const asphaltMesh = asphaltByTier.get(tier)!.toMesh(style.asphaltColor, -1);
+    const asphaltMesh = asphaltByTier.get(tier)!.toMesh(style.asphaltColor, -1, asphaltTex);
     if (asphaltMesh) group.add(asphaltMesh);
 
     if (style.hasCenterLine) {

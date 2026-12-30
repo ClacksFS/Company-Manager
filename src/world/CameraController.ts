@@ -374,13 +374,13 @@ export class CameraController {
 
       this.desiredPosVec.set(
         anchor.position.x + fwdX * 1.55,
-        anchor.position.y + 1.95 + bobY,
+        anchor.position.y + 2.32 + bobY,
         anchor.position.z + fwdZ * 1.55,
       );
       this.desiredLookVec.set(
-        anchor.position.x + fwdX * 45,
-        anchor.position.y + 1.35,
-        anchor.position.z + fwdZ * 45,
+        anchor.position.x + fwdX * 48,
+        anchor.position.y + 1.55,
+        anchor.position.z + fwdZ * 48,
       );
 
       if (!this.followInitialized) {

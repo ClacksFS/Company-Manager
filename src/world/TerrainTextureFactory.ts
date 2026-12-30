@@ -189,46 +189,108 @@ export function createTerrainTextures(): TerrainTextures {
     );
   });
 
-  // 7. Urban ground (La Albuera town footprint — clean warm light pavement)
+  // 7. Urban ground (La Albuera city blocks — crisp concrete paving squares & sidewalk slabs)
   const urban = createCanvasTexture(256, (ctx, s) => {
-    paintOrganicNoise(
-      ctx,
-      s,
-      '#d9d6cf',
-      [
-        { color: '#cfccc3', count: 65, minR: 6, maxR: 18, alpha: 0.3 },
-        { color: '#e3e0da', count: 55, minR: 5, maxR: 14, alpha: 0.28 },
-      ],
-      707,
-    );
+    const rand = seededRandom(707);
+    ctx.fillStyle = '#d4d3cd';
+    ctx.fillRect(0, 0, s, s);
+
+    // 8x8 concrete square slabs with subtle natural shade variation
+    const tiles = 8;
+    const step = s / tiles;
+    for (let gy = 0; gy < tiles; gy++) {
+      for (let gx = 0; gx < tiles; gx++) {
+        const shade = Math.round(205 + (rand() - 0.5) * 14);
+        ctx.fillStyle = `rgb(${shade}, ${shade - 1}, ${shade - 5})`;
+        ctx.fillRect(gx * step + 1, gy * step + 1, step - 2, step - 2);
+
+        // Subtle inner highlight on top-left edge of each concrete square
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+        ctx.fillRect(gx * step + 1, gy * step + 1, step - 2, 1.5);
+        ctx.fillRect(gx * step + 1, gy * step + 1, 1.5, step - 2);
+      }
+    }
+
+    // Crisp concrete expansion joint seams
+    ctx.strokeStyle = 'rgba(110, 114, 120, 0.36)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i <= tiles; i++) {
+      const p = i * step;
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, s);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(s, p);
+      ctx.stroke();
+    }
+
+    // Fine concrete aggregate speckle
+    for (let i = 0; i < 900; i++) {
+      const x = rand() * s;
+      const y = rand() * s;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(60,64,72,0.12)';
+      ctx.fillRect(x, y, 1.5, 1.5);
+    }
   });
 
-  // 8. Commercial area
+  // 8. Commercial area (lighter architectural concrete squares)
   const commercial = createCanvasTexture(256, (ctx, s) => {
-    paintOrganicNoise(
-      ctx,
-      s,
-      '#dfd5cf',
-      [
-        { color: '#d4c6be', count: 50, minR: 6, maxR: 16, alpha: 0.28 },
-        { color: '#eae2dc', count: 40, minR: 5, maxR: 14, alpha: 0.24 },
-      ],
-      808,
-    );
+    const rand = seededRandom(808);
+    ctx.fillStyle = '#dad4ce';
+    ctx.fillRect(0, 0, s, s);
+    const tiles = 8;
+    const step = s / tiles;
+    for (let gy = 0; gy < tiles; gy++) {
+      for (let gx = 0; gx < tiles; gx++) {
+        const shade = Math.round(214 + (rand() - 0.5) * 12);
+        ctx.fillStyle = `rgb(${shade}, ${shade - 4}, ${shade - 8})`;
+        ctx.fillRect(gx * step + 1, gy * step + 1, step - 2, step - 2);
+      }
+    }
+    ctx.strokeStyle = 'rgba(115, 108, 104, 0.34)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i <= tiles; i++) {
+      const p = i * step;
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, s);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(s, p);
+      ctx.stroke();
+    }
   });
 
-  // 9. Industrial area
+  // 9. Industrial area (larger heavy concrete slabs)
   const industrial = createCanvasTexture(256, (ctx, s) => {
-    paintOrganicNoise(
-      ctx,
-      s,
-      '#d2d0d4',
-      [
-        { color: '#c4c1c8', count: 55, minR: 6, maxR: 16, alpha: 0.32 },
-        { color: '#dfdde2', count: 45, minR: 5, maxR: 14, alpha: 0.26 },
-      ],
-      909,
-    );
+    const rand = seededRandom(909);
+    ctx.fillStyle = '#c8c9ce';
+    ctx.fillRect(0, 0, s, s);
+    const tiles = 4;
+    const step = s / tiles;
+    for (let gy = 0; gy < tiles; gy++) {
+      for (let gx = 0; gx < tiles; gx++) {
+        const shade = Math.round(196 + (rand() - 0.5) * 12);
+        ctx.fillStyle = `rgb(${shade}, ${shade}, ${shade + 4})`;
+        ctx.fillRect(gx * step + 1, gy * step + 1, step - 2, step - 2);
+      }
+    }
+    ctx.strokeStyle = 'rgba(92, 96, 106, 0.42)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i <= tiles; i++) {
+      const p = i * step;
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, s);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(s, p);
+      ctx.stroke();
+    }
   });
 
   // 10. Water (Ribera de La Albuera & ponds)
@@ -257,4 +319,156 @@ export function createTerrainTextures(): TerrainTextures {
     industrial,
     water,
   };
+}
+
+let cachedAsphaltTexture: THREE.CanvasTexture | null = null;
+
+/**
+ * Generates a lightweight, seamless procedural asphalt grain texture for all roads & highways.
+ */
+export function getAsphaltTexture(): THREE.CanvasTexture | null {
+  if (cachedAsphaltTexture) return cachedAsphaltTexture;
+  if (typeof document === 'undefined') return null;
+
+  cachedAsphaltTexture = createCanvasTexture(256, (ctx, s) => {
+    const rand = seededRandom(4242);
+    // Neutral mid-light base so MeshLambertMaterial.color tints each road tier accurately
+    ctx.fillStyle = '#c8cdd4';
+    ctx.fillRect(0, 0, s, s);
+
+    // Subtle dark tar patches for worn realistic road surface
+    for (let i = 0; i < 45; i++) {
+      const x = rand() * s;
+      const y = rand() * s;
+      const r = 10 + rand() * 24;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(90, 96, 108, 0.14)' : 'rgba(225, 230, 238, 0.12)';
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oy = -1; oy <= 1; oy++) {
+          ctx.beginPath();
+          ctx.arc(x + ox * s, y + oy * s, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Crisp mineral aggregate speckle grain
+    for (let i = 0; i < 2400; i++) {
+      const x = Math.floor(rand() * s);
+      const y = Math.floor(rand() * s);
+      const size = rand() > 0.82 ? 2 : 1;
+      const bright = rand() > 0.5;
+      ctx.fillStyle = bright
+        ? `rgba(255, 255, 255, ${(0.08 + rand() * 0.14).toFixed(2)})`
+        : `rgba(24, 28, 36, ${(0.12 + rand() * 0.18).toFixed(2)})`;
+      ctx.fillRect(x, y, size, size);
+    }
+
+    // Subtle micro-cracks / weathered asphalt lines
+    ctx.strokeStyle = 'rgba(30, 34, 42, 0.16)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 14; i++) {
+      let cx = rand() * s;
+      let cy = rand() * s;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      for (let seg = 0; seg < 4; seg++) {
+        cx += (rand() - 0.5) * 28;
+        cy += (rand() - 0.5) * 28;
+        ctx.lineTo(cx, cy);
+      }
+      ctx.stroke();
+    }
+  });
+
+  return cachedAsphaltTexture;
+}
+
+let cachedSidewalkTexture: THREE.CanvasTexture | null = null;
+
+/**
+ * Generates a crisp procedural sidewalk stone-paver texture for urban street borders.
+ */
+export function getSidewalkTexture(): THREE.CanvasTexture | null {
+  if (cachedSidewalkTexture) return cachedSidewalkTexture;
+  if (typeof document === 'undefined') return null;
+
+  cachedSidewalkTexture = createCanvasTexture(256, (ctx, s) => {
+    const rand = seededRandom(5151);
+    ctx.fillStyle = '#dde1e6';
+    ctx.fillRect(0, 0, s, s);
+
+    const tiles = 16;
+    const step = s / tiles;
+    for (let gy = 0; gy < tiles; gy++) {
+      for (let gx = 0; gx < tiles; gx++) {
+        const shade = Math.round(218 + (rand() - 0.5) * 14);
+        ctx.fillStyle = `rgb(${shade}, ${shade + 1}, ${shade + 3})`;
+        ctx.fillRect(gx * step + 0.8, gy * step + 0.8, step - 1.6, step - 1.6);
+      }
+    }
+
+    ctx.strokeStyle = 'rgba(100, 110, 122, 0.35)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= tiles; i++) {
+      const p = i * step;
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, s);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(s, p);
+      ctx.stroke();
+    }
+  });
+
+  return cachedSidewalkTexture;
+}
+
+let cachedStuccoTexture: THREE.CanvasTexture | null = null;
+
+/**
+ * Generates a subtle Mediterranean stucco/plaster facade texture with stone plinth band
+ * so all 5 house colors gain realistic wall grain without extra draw calls.
+ */
+export function getStuccoWallTexture(): THREE.CanvasTexture | null {
+  if (cachedStuccoTexture) return cachedStuccoTexture;
+  if (typeof document === 'undefined') return null;
+
+  cachedStuccoTexture = createCanvasTexture(256, (ctx, s) => {
+    const rand = seededRandom(8844);
+    ctx.fillStyle = '#f2f1ed';
+    ctx.fillRect(0, 0, s, s);
+
+    // Soft plaster trowel mottling
+    for (let i = 0; i < 65; i++) {
+      const x = rand() * s;
+      const y = rand() * s;
+      const r = 10 + rand() * 24;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(130,122,110,0.11)';
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oy = -1; oy <= 1; oy++) {
+          ctx.beginPath();
+          ctx.arc(x + ox * s, y + oy * s, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Fine stucco mineral grit
+    for (let i = 0; i < 1600; i++) {
+      const x = rand() * s;
+      const y = rand() * s;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.14)' : 'rgba(95,88,78,0.11)';
+      ctx.fillRect(x, y, 1.5, 1.5);
+    }
+
+    // Subtle stone base plinth band near the bottom of the wall
+    ctx.fillStyle = 'rgba(120, 114, 106, 0.22)';
+    ctx.fillRect(0, s - 34, s, 34);
+    ctx.fillStyle = 'rgba(85, 80, 74, 0.28)';
+    ctx.fillRect(0, s - 35, s, 2);
+  });
+
+  return cachedStuccoTexture;
 }
