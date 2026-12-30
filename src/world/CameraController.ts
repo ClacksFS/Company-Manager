@@ -31,7 +31,7 @@ export class CameraController {
   private yaw = 0;
   private desiredYaw = 0;
 
-  private readonly minDistance = 85;
+  private readonly minDistance = 35;
   private readonly maxDistance = 3600;
   private readonly minPitch = 0.36; // ~20.6 degrees (close tilted inspection)
   private readonly maxPitch = 1.54; // ~88.2 degrees (almost vertical top-down)
@@ -43,14 +43,25 @@ export class CameraController {
     maxZ: 4500,
   };
 
-  private activeMode: 'none' | 'pan' | 'tilt' = 'none';
+  private activeMode: 'none' | 'pan' | 'tilt' | 'chase_orbit' = 'none';
   private lastPointerX = 0;
   private lastPointerY = 0;
+
+  // Orbital controls around the vehicle while in Chase ("Seguir") mode
+  private chaseYawOffset = 0;
+  private desiredChaseYawOffset = 0;
+  private chasePitch = 0.52;
+  private desiredChasePitch = 0.52;
+  private chaseDistance = 26;
+  private desiredChaseDistance = 26;
 
   private readonly keysPressed = new Set<string>();
   private readonly raycaster = new THREE.Raycaster();
   private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly tempVec = new THREE.Vector3();
+  private readonly ndcVec = new THREE.Vector2();
+  private readonly desiredPosVec = new THREE.Vector3();
+  private readonly desiredLookVec = new THREE.Vector3();
 
   private mode: CameraMode = 'menu';
   private menuOrbitAngle = 0.35;
@@ -79,6 +90,12 @@ export class CameraController {
     } else if (mode === 'chase') {
       this.camera.fov = 52;
       this.camera.near = 1;
+      this.chaseYawOffset = 0;
+      this.desiredChaseYawOffset = 0;
+      this.chasePitch = 0.52;
+      this.desiredChasePitch = 0.52;
+      this.chaseDistance = 26;
+      this.desiredChaseDistance = 26;
     } else {
       this.camera.fov = 45;
       this.camera.near = 5;
@@ -143,6 +160,17 @@ export class CameraController {
   };
 
   private onPointerDown = (e: PointerEvent): void => {
+    if (this.mode === 'chase') {
+      this.lastPointerX = e.clientX;
+      this.lastPointerY = e.clientY;
+      if (e.button === 0 || e.button === 1 || e.button === 2) {
+        if (e.button === 1 || e.button === 2) e.preventDefault();
+        this.activeMode = 'chase_orbit';
+        this.domElement.style.cursor = 'grabbing';
+      }
+      return;
+    }
+
     if (this.mode !== 'overview') return;
     this.lastPointerX = e.clientX;
     this.lastPointerY = e.clientY;
@@ -165,6 +193,16 @@ export class CameraController {
     const dy = e.clientY - this.lastPointerY;
     this.lastPointerX = e.clientX;
     this.lastPointerY = e.clientY;
+
+    if (this.activeMode === 'chase_orbit') {
+      this.desiredChaseYawOffset -= dx * 0.0068;
+      this.desiredChasePitch = THREE.MathUtils.clamp(
+        this.desiredChasePitch + dy * 0.0055,
+        0.16,
+        1.28,
+      );
+      return;
+    }
 
     if (this.activeMode === 'pan') {
       // Scale pan speed proportionally to current camera distance so dragging feels 1:1 on screen
@@ -194,6 +232,17 @@ export class CameraController {
   };
 
   private onWheel = (e: WheelEvent): void => {
+    if (this.mode === 'chase') {
+      e.preventDefault();
+      const zoomScale = Math.exp(e.deltaY * 0.0012);
+      this.desiredChaseDistance = THREE.MathUtils.clamp(
+        this.desiredChaseDistance * zoomScale,
+        12,
+        65,
+      );
+      return;
+    }
+
     if (this.mode !== 'overview') return;
     e.preventDefault();
 
@@ -219,7 +268,13 @@ export class CameraController {
   private onKeyDown = (e: KeyboardEvent): void => {
     const key = e.key.toLowerCase();
     if (key === 'r') {
-      this.resetView();
+      if (this.mode === 'chase') {
+        this.desiredChaseYawOffset = 0;
+        this.desiredChasePitch = 0.52;
+        this.desiredChaseDistance = 26;
+      } else {
+        this.resetView();
+      }
       return;
     }
     this.keysPressed.add(key);
@@ -231,11 +286,12 @@ export class CameraController {
 
   private screenToGround(clientX: number, clientY: number): THREE.Vector3 | null {
     const rect = this.domElement.getBoundingClientRect();
-    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
-    const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
-    this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
-    const hit = this.raycaster.ray.intersectPlane(this.groundPlane, this.tempVec);
-    return hit ? hit.clone() : null;
+    this.ndcVec.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(this.ndcVec, this.camera);
+    return this.raycaster.ray.intersectPlane(this.groundPlane, this.tempVec);
   }
 
   private clampTarget(): void {
@@ -316,26 +372,26 @@ export class CameraController {
       this.bobPhase += dt * (anchor.speed > 0.5 ? 10 : 1.5);
       const bobY = anchor.speed > 0.5 ? Math.sin(this.bobPhase) * 0.045 : 0;
 
-      const desiredPos = new THREE.Vector3(
+      this.desiredPosVec.set(
         anchor.position.x + fwdX * 1.55,
         anchor.position.y + 1.95 + bobY,
         anchor.position.z + fwdZ * 1.55,
       );
-      const desiredLook = new THREE.Vector3(
+      this.desiredLookVec.set(
         anchor.position.x + fwdX * 45,
         anchor.position.y + 1.35,
         anchor.position.z + fwdZ * 45,
       );
 
       if (!this.followInitialized) {
-        this.followPos.copy(desiredPos);
-        this.followLookAt.copy(desiredLook);
+        this.followPos.copy(this.desiredPosVec);
+        this.followLookAt.copy(this.desiredLookVec);
         this.followInitialized = true;
       } else {
         const posSmooth = 1 - Math.exp(-18 * dt);
         const lookSmooth = 1 - Math.exp(-10 * dt);
-        this.followPos.lerp(desiredPos, posSmooth);
-        this.followLookAt.lerp(desiredLook, lookSmooth);
+        this.followPos.lerp(this.desiredPosVec, posSmooth);
+        this.followLookAt.lerp(this.desiredLookVec, lookSmooth);
       }
 
       this.camera.position.copy(this.followPos);
@@ -346,33 +402,42 @@ export class CameraController {
       return;
     }
 
-    // Chase camera: close behind and above the van
-    const desiredPos = new THREE.Vector3(
-      anchor.position.x - fwdX * 22,
-      anchor.position.y + 14.5,
-      anchor.position.z - fwdZ * 22,
+    // Chase camera with full 360° orbital inspection around the vehicle
+    const orbitSmooth = 1 - Math.exp(-12 * dt);
+    this.chaseYawOffset = THREE.MathUtils.lerp(this.chaseYawOffset, this.desiredChaseYawOffset, orbitSmooth);
+    this.chasePitch = THREE.MathUtils.lerp(this.chasePitch, this.desiredChasePitch, orbitSmooth);
+    this.chaseDistance = THREE.MathUtils.lerp(this.chaseDistance, this.desiredChaseDistance, orbitSmooth);
+
+    const orbitAngle = anchor.headingRad + this.chaseYawOffset;
+    const horizDist = Math.cos(this.chasePitch) * this.chaseDistance;
+    const height = Math.max(2.4, Math.sin(this.chasePitch) * this.chaseDistance);
+
+    this.desiredPosVec.set(
+      anchor.position.x - Math.sin(orbitAngle) * horizDist,
+      anchor.position.y + height,
+      anchor.position.z - Math.cos(orbitAngle) * horizDist,
     );
-    const desiredLook = new THREE.Vector3(
-      anchor.position.x + fwdX * 12,
-      anchor.position.y + 1.4,
-      anchor.position.z + fwdZ * 12,
+    this.desiredLookVec.set(
+      anchor.position.x + Math.sin(orbitAngle) * 3.5,
+      anchor.position.y + 1.6,
+      anchor.position.z + Math.cos(orbitAngle) * 3.5,
     );
 
     if (!this.followInitialized) {
-      this.followPos.copy(desiredPos);
-      this.followLookAt.copy(desiredLook);
+      this.followPos.copy(this.desiredPosVec);
+      this.followLookAt.copy(this.desiredLookVec);
       this.followInitialized = true;
     } else {
-      const smooth = 1 - Math.exp(-8 * dt);
-      this.followPos.lerp(desiredPos, smooth);
-      this.followLookAt.lerp(desiredLook, smooth);
+      const smooth = 1 - Math.exp(-10 * dt);
+      this.followPos.lerp(this.desiredPosVec, smooth);
+      this.followLookAt.lerp(this.desiredLookVec, smooth);
     }
 
     this.camera.position.copy(this.followPos);
     this.camera.lookAt(this.followLookAt);
-    this.yaw = Math.PI - anchor.headingRad;
-    this.pitch = 0.55;
-    this.distance = 26;
+    this.yaw = Math.PI - orbitAngle;
+    this.pitch = this.chasePitch;
+    this.distance = this.chaseDistance;
   }
 
   private applyCameraTransform(): void {

@@ -1301,41 +1301,6 @@ body,
   gap: 8px;
 }
 
-.route-bar-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.hud-load-btn {
-  border: 1px solid rgba(251, 191, 36, 0.65);
-  background: linear-gradient(135deg, #f59e0b, #ea580c);
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 800;
-  padding: 6px 13px;
-  border-radius: 9px;
-  cursor: pointer;
-  box-shadow: 0 4px 16px rgba(234, 88, 12, 0.4);
-  animation: loadBtnPulse 1.9s infinite;
-  transition: transform 0.12s ease, filter 0.15s ease;
-}
-
-.hud-load-btn:hover {
-  transform: translateY(-1px);
-  filter: brightness(1.08);
-}
-
-@keyframes loadBtnPulse {
-  0%, 100% {
-    box-shadow: 0 4px 14px rgba(234, 88, 12, 0.35);
-  }
-  50% {
-    box-shadow: 0 4px 22px rgba(251, 191, 36, 0.72);
-  }
-}
-
 /* Price fluctuation badges on cargo cards */
 .price-trend {
   display: inline-block;
@@ -1797,12 +1762,12 @@ body,
 
 .tutorial-bubble {
   pointer-events: auto;
-  width: clamp(340px, 29vw, 460px);
+  width: clamp(360px, 31vw, 485px);
   background: rgba(15, 21, 31, 0.95);
   border: 2px solid rgba(251, 191, 36, 0.72);
   backdrop-filter: blur(16px);
   border-radius: 18px 18px 6px 18px;
-  padding: 18px 20px;
+  padding: 20px 22px;
   color: var(--hud-text);
   box-shadow: 0 20px 52px rgba(0, 0, 0, 0.58);
   margin-bottom: 16px;
@@ -1840,25 +1805,25 @@ body,
 }
 
 .tutorial-bubble h4 {
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 800;
   color: #ffffff;
-  margin-bottom: 7px;
+  margin-bottom: 8px;
 }
 
 .tutorial-bubble p {
-  font-size: 14.5px;
+  font-size: 15.2px;
   line-height: 1.5;
   color: #e2e8f0;
 }
 
 .tutorial-finish-btn {
-  margin-top: 12px;
+  margin-top: 13px;
   width: 100%;
   border: none;
   border-radius: 10px;
-  padding: 10px 14px;
-  font-size: 14px;
+  padding: 11px 14px;
+  font-size: 14.5px;
   font-weight: 800;
   cursor: pointer;
   background: linear-gradient(135deg, #f59e0b, #ea580c);
@@ -1866,13 +1831,25 @@ body,
 }
 
 .tutorial-mentor-img {
-  width: clamp(190px, 16vw, 245px);
+  width: clamp(255px, 22vw, 330px);
   height: auto;
-  max-height: 36vh;
+  max-height: 46vh;
   object-fit: contain;
   filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.55));
   user-select: none;
   flex-shrink: 0;
+}
+
+.vehicle-gps-pin {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 12;
+  pointer-events: none;
+  user-select: none;
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+  will-change: transform, width;
 }
 
 .tutorial-arrow {
@@ -1955,6 +1932,30 @@ body,
   font-variant-numeric: tabular-nums;
   padding: 8px 12px;
   border-radius: 10px;
+}
+
+.fps-counter {
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(74, 222, 128, 0.45);
+  backdrop-filter: blur(10px);
+  color: #4ade80;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  padding: 8px 11px;
+  border-radius: 10px;
+  min-width: 66px;
+  text-align: center;
+}
+
+.fps-counter.fps-mid {
+  border-color: rgba(251, 191, 36, 0.55);
+  color: #fbbf24;
+}
+
+.fps-counter.fps-low {
+  border-color: rgba(248, 113, 113, 0.6);
+  color: #f87171;
 }
 
 .hud-bottom-left {

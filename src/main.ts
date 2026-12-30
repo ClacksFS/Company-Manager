@@ -27,12 +27,15 @@ import {
   type CompanyProfile,
 } from './world/SaveManager';
 import { TrafficTester } from './world/TrafficTester';
-import { createDecorativeHousesMesh } from './world/TownHousesBuilder';
+import { createDecorativeHousesMesh, createStreetTreesMesh } from './world/TownHousesBuilder';
 import { TutorialManager } from './world/TutorialManager';
 
 async function bootstrap(): Promise<void> {
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
   const labelsLayer = document.getElementById('labels-layer') as HTMLDivElement;
+  const vehicleGpsPinEl = document.getElementById('vehicle-gps-pin') as HTMLImageElement;
+  const btnDevFps = document.getElementById('btn-dev-fps') as HTMLButtonElement | null;
+  const fpsCounterEl = document.getElementById('fps-counter') as HTMLDivElement | null;
 
   // Menu elements
   const mainMenuOverlayEl = document.getElementById('main-menu-overlay') as HTMLDivElement;
@@ -133,7 +136,7 @@ async function bootstrap(): Promise<void> {
     antialias: true,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight);
 
   const scene = new THREE.Scene();
@@ -147,7 +150,7 @@ async function bootstrap(): Promise<void> {
     15000,
   );
 
-  // Clean daylight lighting
+  // Clean lightweight daylight lighting (no real-time shadows)
   const hemiLight = new THREE.HemisphereLight(0xffffff, 0xc7c2ae, 1.08);
   scene.add(hemiLight);
 
@@ -273,11 +276,11 @@ async function bootstrap(): Promise<void> {
   const manifest: MapManifest = await manifestRes.json();
 
   let totalRoads = 0;
-  let totalNodes = 0;
-  let totalEdges = 0;
   const allHighwayRefs = new Set<string>();
   let trafficTester: TrafficTester | null = null;
   let deliverySystem: DeliverySystem | null = null;
+  let decorativeHousesLod: { updateLod: (cameraPos: THREE.Vector3) => void } | null = null;
+  let streetTreesLod: { updateLod: (cameraPos: THREE.Vector3) => void } | null = null;
   let gridHelper: THREE.GridHelper | null = null;
   let cargoOptions: CargoLoadOption[] = [];
 
@@ -367,7 +370,10 @@ async function bootstrap(): Promise<void> {
       btn.addEventListener('click', () => {
         selectedCargoOption = opt;
         renderCargoModal();
-        if (tutorial.isActive() && tutorial.getStep() === 'select_cargo') {
+        if (
+          tutorial.isActive() &&
+          (tutorial.getStep() === 'select_cargo' || tutorial.getStep() === 'explain_market')
+        ) {
           tutorial.setStep('start_route');
         }
       });
@@ -401,7 +407,7 @@ async function bootstrap(): Promise<void> {
     cargoModalEl.classList.remove('hidden');
     syncBaseLoadCardVisibility();
     if (tutorial.isActive() && tutorial.getStep() === 'open_load_modal') {
-      tutorial.setStep('select_cargo');
+      tutorial.setStep('explain_market');
     }
   };
 
@@ -837,18 +843,24 @@ async function bootstrap(): Promise<void> {
       scene.add(terrain.group);
       gridHelper = terrain.gridHelper;
 
-      trafficTester = new TrafficTester(regionData, 5);
+      trafficTester = new TrafficTester(regionData, 30);
       scene.add(trafficTester.group);
 
       deliverySystem = new DeliverySystem(regionData, updateDeliveryUi);
       scene.add(deliverySystem.group);
       labelManager.addDeliveryLocations(deliverySystem.getLocations());
 
-      const decorativeHouses = createDecorativeHousesMesh(
-        regionData,
-        deliverySystem.getPlacedFootprints(),
-      );
-      scene.add(decorativeHouses);
+      const mainFootprints = deliverySystem.getPlacedFootprints();
+      const decorative = createDecorativeHousesMesh(regionData, mainFootprints);
+      scene.add(decorative.group);
+      decorativeHousesLod = decorative;
+
+      const streetTrees = createStreetTreesMesh(regionData, [
+        ...mainFootprints,
+        ...decorative.footprints,
+      ]);
+      scene.add(streetTrees.group);
+      streetTreesLod = streetTrees;
     }
 
     const roadMeshGroup = createRoadNetworkMesh(regionData);
@@ -856,8 +868,6 @@ async function bootstrap(): Promise<void> {
     labelManager.addRegionLabels(regionData);
 
     totalRoads += regionData.meta.stats.roadSegments;
-    totalNodes += regionData.meta.stats.graphNodes;
-    totalEdges += regionData.meta.stats.graphEdges;
     for (const ref of regionData.meta.stats.highwayRefs) {
       allHighwayRefs.add(ref);
     }
@@ -865,7 +875,7 @@ async function bootstrap(): Promise<void> {
 
   refreshVehicleSubtitle();
 
-  statsEl.textContent = `${totalRoads} trechos • ${totalNodes} nós • 1 Sede + 2 Casas + 2 Empresas + 2 Fazendas • Rodovias: ${Array.from(allHighwayRefs).join(', ')}`;
+  statsEl.textContent = `${totalRoads} trechos • 1 Sede • 36 Empresas • 5 Fazendas • 2 Casas • Rodovias: ${Array.from(allHighwayRefs).join(', ')}`;
 
   const setCameraMode = (mode: CameraMode): void => {
     cameraController.setMode(mode);
@@ -1066,6 +1076,17 @@ async function bootstrap(): Promise<void> {
     }
   });
 
+  let showFpsCounter = false;
+  let fpsFrameCount = 0;
+  let fpsAccumTime = 0;
+  btnDevFps?.addEventListener('click', () => {
+    showFpsCounter = !showFpsCounter;
+    btnDevFps.classList.toggle('active', showFpsCounter);
+    fpsCounterEl?.classList.toggle('hidden', !showFpsCounter);
+    fpsFrameCount = 0;
+    fpsAccumTime = 0;
+  });
+
   // Speed multiplier controls
   const setSimSpeed = (mult: number): void => {
     simSpeed = mult;
@@ -1138,36 +1159,116 @@ async function bootstrap(): Promise<void> {
   // Start on the live 3D main menu
   setCameraMode('menu');
 
+  const gpsPinProjectVec = new THREE.Vector3();
   let lastTime = performance.now();
+  let lastLabelsOpacity = '';
+  let lastCompassYaw = '';
+  let lastReadoutText = '';
+  let lastPinWidth = 0;
+  let lastPinVisible = false;
+
   function animate(now: number): void {
     requestAnimationFrame(animate);
     const dt = (now - lastTime) / 1000;
     lastTime = now;
 
     const simDt = dt * (inMainMenu ? 1 : simSpeed);
-    trafficTester?.update(simDt);
+    if (showFpsCounter && fpsCounterEl) {
+      fpsFrameCount += 1;
+      fpsAccumTime += dt;
+      if (fpsAccumTime >= 0.25) {
+        const fps = Math.round(fpsFrameCount / fpsAccumTime);
+        fpsCounterEl.textContent = `${fps} FPS`;
+        fpsCounterEl.classList.toggle('fps-mid', fps >= 30 && fps < 50);
+        fpsCounterEl.classList.toggle('fps-low', fps < 30);
+        fpsFrameCount = 0;
+        fpsAccumTime = 0;
+      }
+    }
+
     if (!inMainMenu) {
       deliverySystem?.update(simDt, dt);
     }
-    cameraController.update(dt, deliverySystem?.getCameraAnchor());
+
+    const vanAnchor = deliverySystem?.getCameraAnchor();
+    cameraController.update(dt, vanAnchor);
+
+    // Dynamic per-object 3D camera-distance LOD & 70m traffic culling
+    const camDist = cameraController.getDistanceMeters();
+    const camAlt = cameraController.getAltitudeMeters();
+    const showTraffic = !inMainMenu && (camDist <= 70 || camAlt <= 70);
+    if (trafficTester) {
+      trafficTester.group.visible = showTraffic;
+      if (showTraffic) {
+        trafficTester.update(simDt);
+        trafficTester.updateVisibilityByCamera(camera.position, 175);
+      }
+    }
+    decorativeHousesLod?.updateLod(camera.position);
+    streetTreesLod?.updateLod(camera.position);
+    deliverySystem?.updateLod(camera.position);
+
     renderer.render(scene, camera);
 
-    // Hide street/location labels on the cinematic main menu for a clean title screen
-    labelsLayer.style.opacity = inMainMenu ? '0' : '1';
-    if (!inMainMenu) {
-      labelManager.update(camera, cameraController.getDistanceMeters());
+    // Update 2D PNG GPS pin above active vehicle with dynamic zoom scaling (larger when zoomed out!)
+    const showGpsPin =
+      !inMainMenu &&
+      cameraController.getMode() !== 'interior' &&
+      Boolean(vanAnchor && deliverySystem?.isVehicleVisible());
+    if (showGpsPin && vanAnchor) {
+      gpsPinProjectVec.set(vanAnchor.position.x, vanAnchor.position.y + 3.2, vanAnchor.position.z);
+      gpsPinProjectVec.project(camera);
+      if (gpsPinProjectVec.z <= 1) {
+        const sx = (gpsPinProjectVec.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-gpsPinProjectVec.y * 0.5 + 0.5) * window.innerHeight;
+        const distFactor = THREE.MathUtils.clamp((camDist - 35) / 1800, 0, 1);
+        const pinWidth = Math.round(38 + distFactor * 34);
+        const bobPx = Math.sin(now * 0.0045) * 4;
+        if (pinWidth !== lastPinWidth) {
+          vehicleGpsPinEl.style.width = `${pinWidth}px`;
+          lastPinWidth = pinWidth;
+        }
+        vehicleGpsPinEl.style.transform = `translate3d(${sx.toFixed(1)}px, ${(sy - 8 + bobPx).toFixed(1)}px, 0) translate(-50%, -100%)`;
+        if (!lastPinVisible) {
+          vehicleGpsPinEl.classList.remove('hidden');
+          lastPinVisible = true;
+        }
+      } else if (lastPinVisible) {
+        vehicleGpsPinEl.classList.add('hidden');
+        lastPinVisible = false;
+      }
+    } else if (lastPinVisible) {
+      vehicleGpsPinEl.classList.add('hidden');
+      lastPinVisible = false;
     }
-    tutorial.syncArrowPosition();
 
-    const yawDeg = (-cameraController.getYawRadians() * 180) / Math.PI;
-    compassNeedleEl.style.transform = `rotate(${yawDeg.toFixed(1)}deg)`;
+    // Hide street/location labels on the cinematic main menu for a clean title screen
+    const nextLabelsOpacity = inMainMenu ? '0' : '1';
+    if (nextLabelsOpacity !== lastLabelsOpacity) {
+      labelsLayer.style.opacity = nextLabelsOpacity;
+      lastLabelsOpacity = nextLabelsOpacity;
+    }
+    if (!inMainMenu) {
+      labelManager.update(camera, camDist, deliverySystem?.getActiveTargetId());
+    }
+    tutorial.syncArrowPosition(false, now);
+
+    const yawDegStr = ((-cameraController.getYawRadians() * 180) / Math.PI).toFixed(1);
+    if (yawDegStr !== lastCompassYaw) {
+      compassNeedleEl.style.transform = `rotate(${yawDegStr}deg)`;
+      lastCompassYaw = yawDegStr;
+    }
+
     const modeLabel =
       cameraController.getMode() === 'interior'
         ? 'Cabine'
         : cameraController.getMode() === 'chase'
           ? 'Seguir'
-          : `Alt: ${cameraController.getAltitudeMeters()} m • Incl: ${cameraController.getPitchDegrees()}°`;
-    readoutEl.textContent = modeLabel;
+          : `Alt: ${camAlt} m • Incl: ${cameraController.getPitchDegrees()}°`;
+    if (modeLabel !== lastReadoutText) {
+      readoutEl.textContent = modeLabel;
+      lastReadoutText = modeLabel;
+    }
   }
 
   requestAnimationFrame(animate);

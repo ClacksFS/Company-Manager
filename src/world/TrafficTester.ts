@@ -11,12 +11,9 @@ interface TestVehicle {
   mesh: THREE.Group;
   fromNode: number;
   toNode: number;
-  prevNode: number;
   edgeLength: number;
   progress: number; // meters traveled along current edge
   speed: number; // m/s
-  highway: string;
-  respawns: number;
 }
 
 const VEHICLE_COLORS = [
@@ -53,22 +50,69 @@ function getSpeedForHighway(highway: string): number {
   }
 }
 
+// Shared lightweight geometries & materials for 30+ modeled compact civilian cars
+const CAR_CHASSIS_GEOM = new THREE.BoxGeometry(1.78, 0.62, 3.85);
+const CAR_CABIN_GEOM = new THREE.BoxGeometry(1.54, 0.56, 2.05);
+const CAR_WINDSHIELD_GEOM = new THREE.BoxGeometry(1.42, 0.42, 2.12);
+const CAR_SIDE_GLASS_GEOM = new THREE.BoxGeometry(1.58, 0.36, 1.65);
+const CAR_BUMPER_GEOM = new THREE.BoxGeometry(1.82, 0.22, 0.24);
+const CAR_HEADLIGHT_GEOM = new THREE.BoxGeometry(0.32, 0.16, 0.08);
+const CAR_WHEEL_GEOM = new THREE.CylinderGeometry(0.28, 0.28, 0.22, 10);
+CAR_WHEEL_GEOM.rotateZ(Math.PI / 2);
+
+const CAR_GLASS_MAT = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+const CAR_BUMPER_MAT = new THREE.MeshLambertMaterial({ color: 0x334155 });
+const CAR_WHEEL_MAT = new THREE.MeshLambertMaterial({ color: 0x18181b });
+const CAR_HEADLIGHT_MAT = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+const CAR_TAILLIGHT_MAT = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
 function createSimpleVehicleMesh(color: number): THREE.Group {
   const group = new THREE.Group();
-
-  // Simple box body (lightweight van/cargo box look: 4.8m long x 2.1m wide x 2.0m tall)
-  const bodyGeom = new THREE.BoxGeometry(2.2, 2.0, 4.8);
   const bodyMat = new THREE.MeshLambertMaterial({ color });
-  const body = new THREE.Mesh(bodyGeom, bodyMat);
-  body.position.y = 1.15;
-  group.add(body);
 
-  // Tiny dark windshield strip at the front (+Z local) so direction is instantly readable
-  const frontGeom = new THREE.BoxGeometry(1.9, 0.7, 0.35);
-  const frontMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
-  const front = new THREE.Mesh(frontGeom, frontMat);
-  front.position.set(0, 1.55, 2.3);
-  group.add(front);
+  // Lower compact car body (+Z is front)
+  const chassis = new THREE.Mesh(CAR_CHASSIS_GEOM, bodyMat);
+  chassis.position.set(0, 0.56, 0);
+  group.add(chassis);
+
+  // Upper cabin & roof
+  const cabin = new THREE.Mesh(CAR_CABIN_GEOM, bodyMat);
+  cabin.position.set(0, 1.12, -0.2);
+  group.add(cabin);
+
+  // Tinted front/rear windshields & side windows
+  const windshield = new THREE.Mesh(CAR_WINDSHIELD_GEOM, CAR_GLASS_MAT);
+  windshield.position.set(0, 1.1, -0.2);
+  group.add(windshield);
+
+  const sideGlass = new THREE.Mesh(CAR_SIDE_GLASS_GEOM, CAR_GLASS_MAT);
+  sideGlass.position.set(0, 1.11, -0.2);
+  group.add(sideGlass);
+
+  // Front & rear dark bumpers
+  const frontBumper = new THREE.Mesh(CAR_BUMPER_GEOM, CAR_BUMPER_MAT);
+  frontBumper.position.set(0, 0.34, 1.9);
+  group.add(frontBumper);
+  const rearBumper = new THREE.Mesh(CAR_BUMPER_GEOM, CAR_BUMPER_MAT);
+  rearBumper.position.set(0, 0.34, -1.9);
+  group.add(rearBumper);
+
+  // Headlights (+Z) and taillights (-Z)
+  for (const sx of [-0.58, 0.58]) {
+    const hl = new THREE.Mesh(CAR_HEADLIGHT_GEOM, CAR_HEADLIGHT_MAT);
+    hl.position.set(sx, 0.62, 1.94);
+    group.add(hl);
+    const tl = new THREE.Mesh(CAR_HEADLIGHT_GEOM, CAR_TAILLIGHT_MAT);
+    tl.position.set(sx, 0.62, -1.94);
+    group.add(tl);
+  }
+
+  // 4 wheels
+  for (const [wx, wz] of [[-0.86, 1.18], [0.86, 1.18], [-0.86, -1.18], [0.86, -1.18]]) {
+    const wheel = new THREE.Mesh(CAR_WHEEL_GEOM, CAR_WHEEL_MAT);
+    wheel.position.set(wx, 0.28, wz);
+    group.add(wheel);
+  }
 
   return group;
 }
@@ -79,7 +123,6 @@ export class TrafficTester {
   private readonly adjacency = new Map<number, OutgoingEdge[]>();
   private readonly centerSpawnNodes: number[] = [];
   private readonly vehicles: TestVehicle[] = [];
-  private totalRespawns = 0;
 
   constructor(region: RegionMapData, vehicleCount = 10) {
     this.group.name = 'TrafficTester';
@@ -87,12 +130,17 @@ export class TrafficTester {
     this.spawnVehicles(vehicleCount);
   }
 
-  public getVehicleCount(): number {
-    return this.vehicles.length;
-  }
-
-  public getTotalRespawns(): number {
-    return this.totalRespawns;
+  /**
+   * Per-car 3D camera distance culling: only cars within `maxRadius` of the camera render.
+   */
+  public updateVisibilityByCamera(cameraPos: THREE.Vector3, maxRadius = 175): void {
+    const maxRadiusSq = maxRadius * maxRadius;
+    for (const v of this.vehicles) {
+      const dx = v.mesh.position.x - cameraPos.x;
+      const dz = v.mesh.position.z - cameraPos.z;
+      const distSq = dx * dx + cameraPos.y * cameraPos.y + dz * dz;
+      v.mesh.visible = distSq <= maxRadiusSq;
+    }
   }
 
   private buildGraph(region: RegionMapData): void {
@@ -162,12 +210,9 @@ export class TrafficTester {
         mesh,
         fromNode: start.from,
         toNode: start.edge.to,
-        prevNode: start.from,
         edgeLength: start.edge.length,
         progress: Math.random() * start.edge.length * 0.5,
         speed: getSpeedForHighway(start.edge.highway),
-        highway: start.edge.highway,
-        respawns: 0,
       };
 
       this.syncVehicleTransform(vehicle);
@@ -181,13 +226,9 @@ export class TrafficTester {
 
     vehicle.fromNode = start.from;
     vehicle.toNode = start.edge.to;
-    vehicle.prevNode = start.from;
     vehicle.edgeLength = start.edge.length;
     vehicle.progress = 0;
-    vehicle.highway = start.edge.highway;
     vehicle.speed = getSpeedForHighway(start.edge.highway);
-    vehicle.respawns += 1;
-    this.totalRespawns += 1;
   }
 
   public update(dt: number): void {
@@ -216,12 +257,10 @@ export class TrafficTester {
             remaining = 0;
           } else {
             const next = forwardOptions[Math.floor(Math.random() * forwardOptions.length)];
-            v.prevNode = v.fromNode;
             v.fromNode = arrivedNode;
             v.toNode = next.to;
             v.edgeLength = next.length;
             v.progress = 0;
-            v.highway = next.highway;
             v.speed = getSpeedForHighway(next.highway);
           }
         }

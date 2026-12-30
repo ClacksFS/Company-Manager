@@ -9,6 +9,12 @@
     <div id="app">
       <canvas id="game-canvas"></canvas>
       <div id="labels-layer"></div>
+      <img
+        id="vehicle-gps-pin"
+        class="vehicle-gps-pin hidden"
+        src="/icons/gps-pin.png"
+        alt="Veículo ativo"
+      />
 
       <!-- 3D Live Main Menu Overlay -->
       <div class="menu-overlay" id="main-menu-overlay">
@@ -67,7 +73,7 @@
             <p>• <b>Arrastar Esq. / WASD:</b> Mover mapa</p>
             <p>• <b>Scroll:</b> Zoom • <b>Botão do Scroll / Dir.:</b> Inclinar e girar</p>
             <p>• <b>1 / 2 / 3 (ou C):</b> Mapa / Seguir Van / Câmera Interna</p>
-            <p>• <b>[ / ]:</b> Velocidade DEV (1x a 10x)</p>
+            <p>• <b>[ / ]:</b> Velocidade DEV (1x a 50x)</p>
           </div>
           <button class="menu-btn menu-btn-ghost" id="btn-back-from-settings">Voltar</button>
         </div>
@@ -245,6 +251,7 @@
             <button class="speed-btn" data-speed="25">25x</button>
             <button class="speed-btn" data-speed="50">50x</button>
             <button class="speed-btn dev-money-btn" id="btn-dev-money" title="Adicionar € 10.000 para testes">+€10k</button>
+            <button class="speed-btn" id="btn-dev-fps" title="Ativar/desativar contador de FPS na tela">FPS</button>
           </div>
           <div class="camera-switcher" role="group" aria-label="Modo de câmera">
             <button class="cam-btn active" data-cam="overview" title="Visão de cima (Tecla 1)">🗺️ Mapa</button>
@@ -255,6 +262,7 @@
             <span class="compass-needle" id="compass-needle">N</span>
           </div>
           <div class="zoom-readout" id="camera-readout">Alt: — m • Incl: —°</div>
+          <div class="fps-counter hidden" id="fps-counter">60 FPS</div>
         </aside>
 
         <!-- Centered Base HQ Load Prompt (same size & prominence as the delivery card) -->

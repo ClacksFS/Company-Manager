@@ -210,56 +210,8 @@ class MeshAccumulator {
     });
 
     const mesh = new THREE.Mesh(geom, mat);
-    mesh.receiveShadow = true;
     return mesh;
   }
-}
-
-export function createBaseTerrain(region: RegionMapData): THREE.Group {
-  const group = new THREE.Group();
-  group.name = 'BaseTerrain';
-
-  // Large flat expandable base (12 km x 12 km) ready for neighboring towns & highway expansions
-  const groundGeom = new THREE.PlaneGeometry(12000, 12000);
-  groundGeom.rotateX(-Math.PI / 2);
-  const groundMat = new THREE.MeshLambertMaterial({
-    color: 0xe6e3d5, // Clean warm Extremadura plain tone
-  });
-  const ground = new THREE.Mesh(groundGeom, groundMat);
-  ground.position.y = -0.05;
-  ground.receiveShadow = true;
-  group.add(ground);
-
-  // Subtle metric reference grid across the expandable world
-  const grid = new THREE.GridHelper(10000, 100, 0xcfcbb8, 0xdad6c5);
-  grid.position.y = 0.0;
-  const gridMat = grid.material as THREE.Material;
-  gridMat.transparent = true;
-  gridMat.opacity = 0.45;
-  group.add(grid);
-
-  // Subtle boundary frame around the currently active La Albuera sector
-  const b = region.meta.boundsMeters;
-  const borderPoints = [
-    new THREE.Vector3(b.minX, 0.04, b.minZ),
-    new THREE.Vector3(b.maxX, 0.04, b.minZ),
-    new THREE.Vector3(b.maxX, 0.04, b.maxZ),
-    new THREE.Vector3(b.minX, 0.04, b.maxZ),
-    new THREE.Vector3(b.minX, 0.04, b.minZ),
-  ];
-  const borderGeom = new THREE.BufferGeometry().setFromPoints(borderPoints);
-  const borderMat = new THREE.LineDashedMaterial({
-    color: 0x9b9682,
-    dashSize: 28,
-    gapSize: 18,
-    transparent: true,
-    opacity: 0.75,
-  });
-  const borderLine = new THREE.Line(borderGeom, borderMat);
-  borderLine.computeLineDistances();
-  group.add(borderLine);
-
-  return group;
 }
 
 export function createRoadNetworkMesh(region: RegionMapData): THREE.Group {

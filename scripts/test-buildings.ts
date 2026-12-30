@@ -52,7 +52,7 @@ async function main() {
     }
 
     const roadPos = pathfinder.nodes.get(nodeId)!;
-    const radius = getBuildingRadius(seed.kind);
+    const radius = getBuildingRadius(seed.kind, seed.sector);
     const [bx, bz] = findClearBuildingSpot(region, roadPos, radius, placed, 3.0);
 
     const clearance = measureRoadAndWaterClearance(region, bx, bz, radius);
@@ -84,38 +84,32 @@ async function main() {
     );
   }
 
-  // Verify A* reachability for the entire delivery loop (Base -> Stop 1 -> ... -> Stop N -> Base)
+  // Verify A* reachability from Base HQ to every single delivery location (companies, farms, houses) and back
   const base = placed.find((b) => b.id === 'base-hq');
   if (!base) {
     errors.push('Missing base-hq location.');
   } else {
     const stops = placed.filter((b) => b.id !== 'base-hq');
-    const sequence = [base, ...stops, base];
-    console.log('\nValidating A* delivery routes...');
-    for (let i = 0; i < sequence.length - 1; i++) {
-      const from = sequence[i];
-      const to = sequence[i + 1];
-      const route = pathfinder.findPath(from.nodeId, to.nodeId);
-      if (!route || route.length < 2) {
-        errors.push(`Route unreachable: "${from.name}" -> "${to.name}"`);
+    console.log(`\nValidating A* reachability from Base HQ to all ${stops.length} destinations...`);
+    let reachableCount = 0;
+    for (const stop of stops) {
+      const toRoute = pathfinder.findPath(base.nodeId, stop.nodeId);
+      const backRoute = pathfinder.findPath(stop.nodeId, base.nodeId);
+      if (!toRoute || toRoute.length < 2 || !backRoute || backRoute.length < 2) {
+        errors.push(`Destination unreachable to/from Base HQ: "${stop.name}"`);
       } else {
-        let len = 0;
-        for (let k = 0; k < route.length - 1; k++) {
-          const a = pathfinder.nodes.get(route[k])!;
-          const b = pathfinder.nodes.get(route[k + 1])!;
-          len += Math.hypot(b[0] - a[0], b[1] - a[1]);
-        }
-        console.log(`  ✓ ${from.name} -> ${to.name} (${route.length} nodes, ${Math.round(len)} m)`);
+        reachableCount += 1;
       }
     }
+    console.log(`  ✓ All ${reachableCount}/${stops.length} destinations are reachable to & from Base HQ via A*.`);
   }
 
   // Validate decorative town houses against all roads, waterways, and other buildings
   const decorativeHouses = resolveDecorativeHouses(region, placed);
-  console.log(`\nValidating ${decorativeHouses.length}/${DECORATIVE_HOUSE_SEEDS.length} decorative houses...`);
-  if (decorativeHouses.length < DECORATIVE_HOUSE_SEEDS.length) {
+  console.log(`\nValidating ${decorativeHouses.length} placed decorative houses (from ${DECORATIVE_HOUSE_SEEDS.length} grid candidates)...`);
+  if (decorativeHouses.length < 45) {
     errors.push(
-      `Only placed ${decorativeHouses.length} of ${DECORATIVE_HOUSE_SEEDS.length} decorative houses safely.`,
+      `Expected at least 45 decorative houses placed safely, got ${decorativeHouses.length}.`,
     );
   }
   const allFootprints: PlacedBuildingFootprint[] = [...placed];
@@ -215,14 +209,23 @@ async function main() {
     errors.push(`Expected both parcel and letter delivery animations (parcel=${sawParcelAnim}, letter=${sawLetterAnim}).`);
   }
 
-  // Validate realistic cargo-to-destination matching (never send livestock/bulk/hazardous/container to a regular house!)
+  // Validate specialized counts (36 companies, 5 farms) & strict cargo-to-destination matching
+  const companyCount = LOCATION_SEEDS.filter((s) => s.kind === 'company').length;
+  const farmCount = LOCATION_SEEDS.filter((s) => s.kind === 'farm').length;
+  if (companyCount !== 36) errors.push(`Expected 36 specialized companies, got ${companyCount}.`);
+  if (farmCount !== 5) errors.push(`Expected 5 unique rural farms, got ${farmCount}.`);
+
   for (const veh of testVehicles) {
     sim.restoreProgress(0, 0);
     sim.setActiveVehicle(veh);
     const opts = sim.refreshCargoOfferings();
     for (const opt of opts) {
+      const matched = sim.getMatchingStopsForCargo(opt.id);
+      if (matched.length < 2) {
+        errors.push(`[${opt.id}] Expected >= 2 specialized destinations, found ${matched.length}.`);
+      }
       const forbiddenInHouse = ['granel', 'carga_viva', 'perigosos', 'container'].includes(opt.cargoCategory);
-      if (forbiddenInHouse && opt.allowedDestinations.includes('house')) {
+      if (forbiddenInHouse && matched.some((m) => m.kind === 'house')) {
         errors.push(`[${opt.id}] Cargo category "${opt.cargoCategory}" must NEVER route to regular houses.`);
       }
     }

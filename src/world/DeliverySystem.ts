@@ -8,8 +8,24 @@ import {
   type FleetVehicleSpec,
 } from '../types/logistics.ts';
 import type { RegionMapData } from '../types/map.ts';
-import { findClearBuildingSpot, type PlacedBuildingFootprint } from './BuildingPlacement.ts';
-import { getBuildingRadius, LOCATION_SEEDS, type LocationKind } from './DeliveryLocationsConfig.ts';
+import {
+  computeRoadFacingRotation,
+  findClearBuildingSpot,
+  type PlacedBuildingFootprint,
+} from './BuildingPlacement.ts';
+import {
+  getBuildingRadius,
+  LOCATION_SEEDS,
+  type LocationKind,
+  type LocationSeed,
+} from './DeliveryLocationsConfig.ts';
+import {
+  buildDetailedCompanyModel,
+  buildDetailedFarmModel,
+  buildDetailedSpanishHouseModel,
+  buildDetailedSupermarketModel,
+  type AnimatedTractor,
+} from './DetailedBuildingModels.ts';
 import { RoadPathfinder } from './RoadPathfinder.ts';
 import { createVehicleModel } from './VehicleModelFactory.ts';
 
@@ -20,7 +36,9 @@ export interface DeliveryLocation {
   name: string;
   subtitle: string;
   kind: LocationKind;
+  sector?: LocationSeed['sector'];
   reward: number;
+  acceptedCargoIds: string[];
   nodeId: number;
   roadPos: [number, number];
   buildingPos: [number, number];
@@ -227,125 +245,46 @@ function createBaseHqModel(
   return { group: g, accentMat };
 }
 
+function getCompanyColorVariant(seedId: string): 0 | 1 | 2 {
+  let hash = 0;
+  for (let i = 0; i < seedId.length; i++) {
+    hash = (hash * 31 + seedId.charCodeAt(i)) | 0;
+  }
+  return (Math.abs(hash) % 3) as 0 | 1 | 2;
+}
+
 function createLocationBuilding(
-  kind: LocationKind,
+  seed: LocationSeed,
   baseLevel: BaseHqLevel = 1,
   drivewayLength = 12,
+  tractorsOut: AnimatedTractor[] = [],
 ): {
   group: THREE.Group;
   accentMat?: THREE.MeshLambertMaterial;
 } {
-  if (kind === 'base') {
+  if (seed.kind === 'base') {
     return createBaseHqModel(baseLevel, '#f59e0b', drivewayLength);
   }
 
-  const g = new THREE.Group();
-
-  if (kind === 'house') {
-    // Simple Extremadura white house with terracotta roof
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(7.2, 3.6, 6.4),
-      new THREE.MeshLambertMaterial({ color: 0xf8fafc }),
-    );
-    body.position.y = 1.9;
-    g.add(body);
-
-    const roof = new THREE.Mesh(
-      new THREE.ConeGeometry(5.6, 2.1, 4),
-      new THREE.MeshLambertMaterial({ color: 0xc2593f }),
-    );
-    roof.rotation.y = Math.PI / 4;
-    roof.position.y = 4.7;
-    g.add(roof);
-
-    const door = new THREE.Mesh(
-      new THREE.BoxGeometry(1.3, 2.1, 0.25),
-      new THREE.MeshLambertMaterial({ color: 0x7c4a2d }),
-    );
-    door.position.set(0, 1.1, 3.22);
-    g.add(door);
-  } else if (kind === 'farm') {
-    // Rural farm compound: dirt yard + barn + grain silo + simple wooden corral
-    const dirtPad = new THREE.Mesh(
-      new THREE.BoxGeometry(18, 0.22, 14),
-      new THREE.MeshLambertMaterial({ color: 0xb89f78 }),
-    );
-    dirtPad.position.y = 0.11;
-    g.add(dirtPad);
-
-    const barn = new THREE.Mesh(
-      new THREE.BoxGeometry(9.2, 4.4, 6.6),
-      new THREE.MeshLambertMaterial({ color: 0xb84a39 }),
-    );
-    barn.position.set(-2.8, 2.35, -2.2);
-    g.add(barn);
-
-    const barnRoof = new THREE.Mesh(
-      new THREE.ConeGeometry(7.4, 2.2, 4),
-      new THREE.MeshLambertMaterial({ color: 0x7c3426 }),
-    );
-    barnRoof.rotation.y = Math.PI / 4;
-    barnRoof.position.set(-2.8, 5.6, -2.2);
-    g.add(barnRoof);
-
-    const barnDoor = new THREE.Mesh(
-      new THREE.BoxGeometry(3.2, 2.8, 0.25),
-      new THREE.MeshLambertMaterial({ color: 0xf8fafc }),
-    );
-    barnDoor.position.set(-2.8, 1.55, 1.18);
-    g.add(barnDoor);
-
-    // Metallic grain silo
-    const silo = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.0, 2.0, 6.8, 12),
-      new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }),
-    );
-    silo.position.set(5.4, 3.55, -2.8);
-    g.add(silo);
-
-    // Simple wooden corral fence on front-right
-    const fenceMat = new THREE.MeshLambertMaterial({ color: 0x7c4a2d });
-    const f1 = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.9, 0.22), fenceMat);
-    f1.position.set(4.5, 0.6, 5.4);
-    g.add(f1);
-    const f2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.9, 5.4), fenceMat);
-    f2.position.set(7.5, 0.6, 2.8);
-    g.add(f2);
-    const f3 = f2.clone();
-    f3.position.x = 1.5;
-    g.add(f3);
-  } else {
-    // Simple commercial / company warehouse
-    const pad = new THREE.Mesh(
-      new THREE.BoxGeometry(13, 0.25, 10),
-      new THREE.MeshLambertMaterial({ color: 0x94a3b8 }),
-    );
-    pad.position.y = 0.12;
-    g.add(pad);
-
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(10.5, 4.8, 7.2),
-      new THREE.MeshLambertMaterial({ color: 0xf1f5f9 }),
-    );
-    body.position.y = 2.6;
-    g.add(body);
-
-    const accent = new THREE.Mesh(
-      new THREE.BoxGeometry(10.7, 0.8, 7.4),
-      new THREE.MeshLambertMaterial({ color: 0xf59e0b }),
-    );
-    accent.position.y = 4.65;
-    g.add(accent);
-
-    const dock = new THREE.Mesh(
-      new THREE.BoxGeometry(3.4, 2.6, 0.3),
-      new THREE.MeshLambertMaterial({ color: 0x334155 }),
-    );
-    dock.position.set(0, 1.5, 3.65);
-    g.add(dock);
+  if (seed.kind === 'farm') {
+    return { group: buildDetailedFarmModel(seed.farmStyle ?? 'olivos', drivewayLength, tractorsOut) };
   }
 
-  return { group: g };
+  if (seed.kind === 'company' && seed.sector === 'supermercado') {
+    return { group: buildDetailedSupermarketModel(seed.accentHex ?? 0x0f9f6e) };
+  }
+
+  if (seed.kind === 'company') {
+    return {
+      group: buildDetailedCompanyModel(
+        seed.sector,
+        seed.accentHex ?? 0xf59e0b,
+        getCompanyColorVariant(seed.id),
+      ),
+    };
+  }
+
+  return { group: buildDetailedSpanishHouseModel(seed.id.endsWith('lopez') ? 1 : 0) };
 }
 
 export class DeliverySystem {
@@ -365,6 +304,21 @@ export class DeliverySystem {
   private vanExterior: THREE.Group;
   private vanPaintMat: THREE.MeshLambertMaterial;
   private readonly parkedFleetGroup = new THREE.Group();
+  private readonly animatedTractors: AnimatedTractor[] = [];
+  private readonly lowDetailBuildingsGroup = new THREE.Group();
+  private lodPadMesh: THREE.InstancedMesh | null = null;
+  private lodBodyMesh: THREE.InstancedMesh | null = null;
+  private readonly lodEntries: Array<{
+    loc: DeliveryLocation;
+    padW: number;
+    padD: number;
+    bodyW: number;
+    bodyH: number;
+    bodyD: number;
+    rotY: number;
+    isHigh: boolean;
+  }> = [];
+  private readonly lodDummy = new THREE.Object3D();
   private ownedVehicleSpecs: FleetVehicleSpec[] = [];
   private baseAccentMat: THREE.MeshLambertMaterial | null = null;
   private readonly targetBeacon: THREE.Mesh;
@@ -392,6 +346,11 @@ export class DeliverySystem {
 
   private readonly onSnapshot: (snap: DeliverySnapshot) => void;
   private lastUiEmit = 0;
+  private readonly reusableAnchor: VanCameraAnchor = {
+    position: new THREE.Vector3(),
+    headingRad: 0,
+    speed: 0,
+  };
 
   constructor(region: RegionMapData, onSnapshot: (snap: DeliverySnapshot) => void) {
     this.group.name = 'DeliverySystem';
@@ -404,7 +363,7 @@ export class DeliverySystem {
       const nodeId = this.pathfinder.findNearestConnectedNode(seed.approxX, seed.approxZ);
       if (nodeId === null) continue;
       const roadPos = this.pathfinder.nodes.get(nodeId)!;
-      const radius = getBuildingRadius(seed.kind);
+      const radius = getBuildingRadius(seed.kind, seed.sector);
       const buildingPos = findClearBuildingSpot(region, roadPos, radius, placedFootprints, 3.0);
 
       placedFootprints.push({
@@ -420,14 +379,14 @@ export class DeliverySystem {
         roadPos[0] - buildingPos[0],
         roadPos[1] - buildingPos[1],
       );
-      const built = createLocationBuilding(seed.kind, 1, distToRoad);
+      const built = createLocationBuilding(seed, 1, distToRoad, this.animatedTractors);
       const mesh = built.group;
       if (seed.kind === 'base' && built.accentMat) {
         this.baseAccentMat = built.accentMat;
       }
       mesh.position.set(buildingPos[0], 0, buildingPos[1]);
-      // Face the delivery road node
-      mesh.rotation.y = Math.atan2(roadPos[0] - buildingPos[0], roadPos[1] - buildingPos[1]);
+      // Align facade strictly perpendicular (90°) to the nearest road segment
+      mesh.rotation.y = computeRoadFacingRotation(region, buildingPos[0], buildingPos[1]);
       this.group.add(mesh);
 
       const loc: DeliveryLocation = {
@@ -435,7 +394,9 @@ export class DeliverySystem {
         name: seed.name,
         subtitle: seed.subtitle,
         kind: seed.kind,
+        sector: seed.sector,
         reward: seed.reward,
+        acceptedCargoIds: seed.acceptedCargoIds ?? [],
         nodeId,
         roadPos,
         buildingPos,
@@ -443,6 +404,64 @@ export class DeliverySystem {
       };
       this.locations.push(loc);
     }
+
+    // Build ultra-lightweight per-building far-LOD proxies for companies & farms (2 instanced meshes total)
+    const lodTargets = this.locations.filter((l) => l.kind === 'company' || l.kind === 'farm');
+    const lodCount = Math.max(1, lodTargets.length);
+    const lodPadMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 0.25, 1),
+      new THREE.MeshLambertMaterial({ color: 0xffffff }),
+      lodCount,
+    );
+    const lodBodyMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshLambertMaterial({ color: 0xffffff }),
+      lodCount,
+    );
+    const lodColor = new THREE.Color();
+    lodTargets.forEach((loc, i) => {
+      const rotY = loc.mesh.rotation.y;
+      const isSuper = loc.sector === 'supermercado';
+      const isFarm = loc.kind === 'farm';
+      const padW = isFarm ? 26 : isSuper ? 24 : 15;
+      const padD = isFarm ? 20 : isSuper ? 18 : 11.5;
+      const bodyW = isFarm ? 11 : isSuper ? 18 : 11;
+      const bodyH = isFarm ? 4.4 : isSuper ? 5.2 : 4.5;
+      const bodyD = isFarm ? 7 : isSuper ? 9.5 : 5.6;
+
+      // Start hidden in high detail and visible in low-LOD proxy until camera approaches
+      loc.mesh.visible = false;
+
+      this.lodDummy.position.set(loc.buildingPos[0], 0.14, loc.buildingPos[1]);
+      this.lodDummy.rotation.set(0, rotY, 0);
+      this.lodDummy.scale.set(padW, 1, padD);
+      this.lodDummy.updateMatrix();
+      lodPadMesh.setMatrixAt(i, this.lodDummy.matrix);
+      lodColor.setHex(isFarm ? 0x8ea352 : 0x4b5563);
+      lodPadMesh.setColorAt(i, lodColor);
+
+      this.lodDummy.position.set(loc.buildingPos[0], bodyH * 0.5 + 0.25, loc.buildingPos[1]);
+      this.lodDummy.scale.set(bodyW, bodyH, bodyD);
+      this.lodDummy.updateMatrix();
+      lodBodyMesh.setMatrixAt(i, this.lodDummy.matrix);
+      const seedMatch = LOCATION_SEEDS.find((s) => s.id === loc.id);
+      lodColor.setHex(isFarm ? 0xb85a3a : seedMatch?.accentHex ?? 0xe2e8f0);
+      lodBodyMesh.setColorAt(i, lodColor);
+
+      this.lodEntries.push({ loc, padW, padD, bodyW, bodyH, bodyD, rotY, isHigh: false });
+    });
+    lodPadMesh.count = lodTargets.length;
+    lodBodyMesh.count = lodTargets.length;
+    lodPadMesh.instanceMatrix.needsUpdate = true;
+    lodBodyMesh.instanceMatrix.needsUpdate = true;
+    if (lodPadMesh.instanceColor) lodPadMesh.instanceColor.needsUpdate = true;
+    if (lodBodyMesh.instanceColor) lodBodyMesh.instanceColor.needsUpdate = true;
+    this.lodPadMesh = lodPadMesh;
+    this.lodBodyMesh = lodBodyMesh;
+    this.lowDetailBuildingsGroup.name = 'CompaniesFarmsLowLOD';
+    this.lowDetailBuildingsGroup.add(lodPadMesh, lodBodyMesh);
+    this.lowDetailBuildingsGroup.visible = true;
+    this.group.add(this.lowDetailBuildingsGroup);
 
     this.baseLocation = this.locations.find((l) => l.kind === 'base') ?? this.locations[0];
     this.deliveryStops = this.locations.filter((l) => l.kind !== 'base');
@@ -561,6 +580,58 @@ export class DeliverySystem {
 
   public setVehicleVisible(visible: boolean): void {
     this.vanRoot.visible = visible;
+  }
+
+  public isVehicleVisible(): boolean {
+    return this.vanRoot.visible;
+  }
+
+  /**
+   * Per-building 3D camera-distance LOD: only companies & farms near the camera render in full detail;
+   * distant ones automatically render via the 2-draw-call GPU instanced batch.
+   */
+  public updateLod(cameraPos: THREE.Vector3): void {
+    if (!this.lodPadMesh || !this.lodBodyMesh) return;
+    let dirty = false;
+
+    for (let i = 0; i < this.lodEntries.length; i++) {
+      const e = this.lodEntries[i];
+      const dist = Math.hypot(
+        e.loc.buildingPos[0] - cameraPos.x,
+        cameraPos.y,
+        e.loc.buildingPos[1] - cameraPos.z,
+      );
+      const wantHigh = e.isHigh ? dist <= 295 : dist <= 260;
+      if (wantHigh === e.isHigh) continue;
+
+      e.isHigh = wantHigh;
+      e.loc.mesh.visible = wantHigh;
+
+      this.lodDummy.rotation.set(0, e.rotY, 0);
+      if (wantHigh) {
+        this.lodDummy.position.set(e.loc.buildingPos[0], -50, e.loc.buildingPos[1]);
+        this.lodDummy.scale.set(0, 0, 0);
+        this.lodDummy.updateMatrix();
+        this.lodPadMesh.setMatrixAt(i, this.lodDummy.matrix);
+        this.lodBodyMesh.setMatrixAt(i, this.lodDummy.matrix);
+      } else {
+        this.lodDummy.position.set(e.loc.buildingPos[0], 0.14, e.loc.buildingPos[1]);
+        this.lodDummy.scale.set(e.padW, 1, e.padD);
+        this.lodDummy.updateMatrix();
+        this.lodPadMesh.setMatrixAt(i, this.lodDummy.matrix);
+
+        this.lodDummy.position.set(e.loc.buildingPos[0], e.bodyH * 0.5 + 0.25, e.loc.buildingPos[1]);
+        this.lodDummy.scale.set(e.bodyW, e.bodyH, e.bodyD);
+        this.lodDummy.updateMatrix();
+        this.lodBodyMesh.setMatrixAt(i, this.lodDummy.matrix);
+      }
+      dirty = true;
+    }
+
+    if (dirty) {
+      this.lodPadMesh.instanceMatrix.needsUpdate = true;
+      this.lodBodyMesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   public getActiveVehicle(): FleetVehicleSpec {
@@ -1036,11 +1107,9 @@ export class DeliverySystem {
     }
     const picked = shuffled.slice(0, 4);
 
-    // Assign dynamic market price fluctuations (-20% to +35%) so every round feels fresh
+    // Assign dynamic market price fluctuations (-20% to +35%) and match strictly to specialized companies/farms
     this.currentOfferings = picked.map((item, idx) => {
-      const matchingStops = this.deliveryStops.filter((s) =>
-        item.allowedDestinations.includes(s.kind as DestinationKind),
-      );
+      const matchingStops = this.deliveryStops.filter((s) => s.acceptedCargoIds.includes(item.id));
       const stopsCount = Math.max(1, matchingStops.length);
       const baseRewardPerStop = Math.round(item.baseStopReward * rewardMultiplier);
       const priceDeltaPct = Math.round(-20 + Math.random() * 55); // -20% .. +35%
@@ -1050,6 +1119,11 @@ export class DeliverySystem {
           (this.activeVehicle.capacityKg * fillFactorByOption[idx % fillFactorByOption.length]) / 10,
         ) * 10;
 
+      const destSummary =
+        matchingStops.length > 0 && matchingStops.length <= 2
+          ? matchingStops.map((s) => s.name).join(' • ')
+          : formatDestSummary(item.allowedDestinations);
+
       return {
         id: item.id,
         label: item.label,
@@ -1058,7 +1132,7 @@ export class DeliverySystem {
         cargoCategory: item.category,
         animationKind: item.animationKind,
         allowedDestinations: item.allowedDestinations,
-        destinationSummary: formatDestSummary(item.allowedDestinations),
+        destinationSummary: destSummary,
         totalWeightKg,
         baseRewardPerStop,
         priceDeltaPct,
@@ -1071,6 +1145,14 @@ export class DeliverySystem {
     return this.currentOfferings;
   }
 
+  public getMatchingStopsForCargo(cargoId: string): DeliveryLocation[] {
+    return this.deliveryStops.filter((stop) => stop.acceptedCargoIds.includes(cargoId));
+  }
+
+  public getActiveTargetId(): string {
+    return this.currentTarget.id;
+  }
+
   public getActiveCargoOption(): CargoLoadOption | null {
     return this.activeCargoOption;
   }
@@ -1080,10 +1162,8 @@ export class DeliverySystem {
     this.activeCargoOption = selectedCargo;
     this.lastCompletedCargoId = selectedCargo.id;
 
-    // Route ONLY to locations that logically accept this cargo type (house / company / farm)
-    const matched = this.deliveryStops.filter((stop) =>
-      selectedCargo.allowedDestinations.includes(stop.kind as DestinationKind),
-    );
+    // Route STRICTLY to the specialized companies/farms/houses that accept this exact cargo
+    const matched = this.getMatchingStopsForCargo(selectedCargo.id);
     this.activeRouteStops = matched.length > 0 ? matched : [...this.deliveryStops];
 
     for (const stop of this.activeRouteStops) {
@@ -1126,11 +1206,10 @@ export class DeliverySystem {
   }
 
   public getCameraAnchor(): VanCameraAnchor {
-    return {
-      position: this.vanRoot.position.clone(),
-      headingRad: this.headingRad,
-      speed: this.state === 'driving' ? this.currentSpeed : 0,
-    };
+    this.reusableAnchor.position.copy(this.vanRoot.position);
+    this.reusableAnchor.headingRad = this.headingRad;
+    this.reusableAnchor.speed = this.state === 'driving' ? this.currentSpeed : 0;
+    return this.reusableAnchor;
   }
 
   public getLocations(): DeliveryLocation[] {
@@ -1143,7 +1222,7 @@ export class DeliverySystem {
       name: loc.name,
       x: loc.buildingPos[0],
       z: loc.buildingPos[1],
-      radius: getBuildingRadius(loc.kind),
+      radius: getBuildingRadius(loc.kind, loc.sector),
       nodeId: loc.nodeId,
     }));
   }
@@ -1245,6 +1324,15 @@ export class DeliverySystem {
     this.beaconPulse += Math.min(realDt, 0.05) * 3.2;
     const scale = 1 + Math.sin(this.beaconPulse) * 0.16;
     this.targetBeacon.scale.set(scale, scale, 1);
+
+    // Animate farm tractors plowing back and forth across their crop fields
+    for (const tr of this.animatedTractors) {
+      tr.phase += Math.min(realDt, 0.05) * tr.speed;
+      const offsetZ = Math.sin(tr.phase) * tr.halfSpan;
+      const dirZ = Math.cos(tr.phase);
+      tr.mesh.position.set(tr.centerX, 0.3, tr.centerZ + offsetZ);
+      tr.mesh.rotation.y = dirZ >= 0 ? 0 : Math.PI;
+    }
 
     if (this.state === 'driving') {
       let stepDist = this.currentSpeed * clampedDt;

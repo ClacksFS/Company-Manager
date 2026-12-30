@@ -64,6 +64,50 @@ export function pointToSegmentDistance(
 }
 
 /**
+ * Computes the exact Y-rotation (radians) so a building's +Z front facade faces
+ * strictly perpendicular (90°) toward the closest point on the nearest road segment.
+ * Prevents buildings and houses from looking crooked near intersections or curves.
+ */
+export function computeRoadFacingRotation(
+  region: RegionMapData,
+  bx: number,
+  bz: number,
+): number {
+  let bestDist = Infinity;
+  let bestCx = bx;
+  let bestCz = bz + 1;
+
+  for (const road of region.roads) {
+    const pts = road.points;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const ax = pts[i][0];
+      const az = pts[i][1];
+      const ex = pts[i + 1][0];
+      const ez = pts[i + 1][1];
+      const dx = ex - ax;
+      const dz = ez - az;
+      const lenSq = dx * dx + dz * dz;
+      let t = 0;
+      if (lenSq > 1e-6) {
+        t = ((bx - ax) * dx + (bz - az) * dz) / lenSq;
+        if (t < 0) t = 0;
+        else if (t > 1) t = 1;
+      }
+      const cx = ax + dx * t;
+      const cz = az + dz * t;
+      const d = Math.hypot(bx - cx, bz - cz);
+      if (d < bestDist) {
+        bestDist = d;
+        bestCx = cx;
+        bestCz = cz;
+      }
+    }
+  }
+
+  return Math.atan2(bestCx - bx, bestCz - bz);
+}
+
+/**
  * Measures the minimum signed clearance from a circular building footprint
  * to every road segment and waterway in the region.
  * Positive = completely clear; <= 0 = touching or overlapping a road/river.
