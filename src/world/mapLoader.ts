@@ -115,10 +115,11 @@ export async function loadWorld(
       streetTreesLod = streetTrees;
 
       const deliveryHouseFootprints = mainFootprints.filter((f) => f.id.startsWith('house-'));
-      const neighborhoodFences = createNeighborhoodFencesMesh(regionData, [
-        ...deliveryHouseFootprints,
-        ...decorative.footprints,
-      ]);
+      const neighborhoodFences = createNeighborhoodFencesMesh(
+        regionData,
+        [...deliveryHouseFootprints, ...decorative.footprints],
+        [...allMajorFootprints, ...decorative.footprints],
+      );
       scene.add(neighborhoodFences.group);
       neighborhoodFencesLod = neighborhoodFences;
     }

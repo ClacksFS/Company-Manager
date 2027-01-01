@@ -29,7 +29,9 @@
           <div class="save-slots-list" id="save-slots-list"></div>
 
           <div class="menu-actions">
+            <button class="menu-btn menu-btn-secondary" id="btn-open-cargo-guide">📖 Índice de Cargas & Rotas</button>
             <button class="menu-btn menu-btn-ghost" id="btn-open-settings">⚙️ Configurações</button>
+            <button class="menu-btn menu-btn-ghost menu-btn-quit" id="btn-quit-game">🚪 Sair do Jogo</button>
           </div>
         </div>
 
@@ -46,6 +48,16 @@
             maxlength="28"
             value="Albuera Express"
             placeholder="Ex.: Albuera Express"
+          />
+
+          <label class="field-label" for="driver-name-input">Nome do motorista (Você)</label>
+          <input
+            id="driver-name-input"
+            class="text-input"
+            type="text"
+            maxlength="24"
+            value=""
+            placeholder="Ex.: Seu nome de motorista"
           />
 
           <span class="field-label">Cor da frota e da sede</span>
@@ -125,7 +137,6 @@
             <button class="shop-tab" data-shop-tab="caminhao_medio">🚚 Caminhões Médios</button>
             <button class="shop-tab" data-shop-tab="carreta">🚛 Carretas Pesadas</button>
             <button class="shop-tab" data-shop-tab="owned">📦 Minha Frota</button>
-            <button class="shop-tab" data-shop-tab="base" id="tab-shop-base">🏢 Sede (Nv. 1/9)</button>
           </div>
 
           <div class="shop-alert-box hidden" id="shop-alert-box" role="alert"></div>
@@ -400,6 +411,11 @@
               <h2>ÁRVORE DE HABILIDADES</h2>
             </div>
             <div class="gm-topbar-stats">
+              <div style="display:flex;align-items:center;gap:4px;">
+                <button type="button" class="gm-back-btn" id="btn-skill-zoom-out" title="Afastar zoom" style="padding:4px 9px;">−</button>
+                <span class="gm-stat" id="skill-tree-zoom-label" style="min-width:44px;text-align:center;">100%</span>
+                <button type="button" class="gm-back-btn" id="btn-skill-zoom-in" title="Aproximar zoom" style="padding:4px 9px;">+</button>
+              </div>
               <span class="gm-stat"><strong id="skill-tree-level-stat">⭐ Nv. 1</strong></span>
               <span class="gm-stat"><strong class="gm-stat-money" id="skill-tree-points-stat">✨ 1 ponto disponível</strong></span>
               <span class="gm-stat"><strong id="skill-tree-cargos-stat">📦 Cargas: 2/27</strong></span>
@@ -485,10 +501,10 @@
       <div class="game-hud hidden" id="game-hud">
         <header class="hud-top-left">
           <div class="brand-badge">
-            <span class="dot" id="hud-company-dot"></span>
+            <span class="company-emblem" id="hud-company-dot" title="Sua Transportadora">🏢</span>
             <div>
               <h1 id="hud-company-name">Albuera Express</h1>
-              <p class="subtitle" id="hud-vehicle-subtitle">La Albuera • Furgão (Baú Carga Seca)</p>
+              <p class="subtitle hud-veh-subtitle" id="hud-vehicle-subtitle">Furgão</p>
             </div>
             <div class="company-level-box" id="hud-level-box" title="Nível infinito da transportadora — desbloqueia novas empresas na cidade">
               <div class="level-row">
@@ -502,7 +518,7 @@
               <span class="wallet-deliveries" id="wallet-deliveries">0 entregas</span>
             </div>
           </div>
-          <div class="route-pill" id="route-status">Parado na Sede — aguardando carregamento</div>
+          <div class="route-pill hidden" id="route-status"></div>
         </header>
 
         <!-- DEV Bar moved cleanly to top-center -->
@@ -518,6 +534,7 @@
             <button class="speed-btn dev-money-btn" id="btn-dev-money" title="Adicionar € 10.000 para testes">+€10k</button>
             <button class="speed-btn" id="btn-dev-time" title="Alternar horário (Amanhecer / Dia / Entardecer / Noite)">☀️ 09:30</button>
             <button class="speed-btn" id="btn-dev-auto" title="Modo automático DEV: carrega e entrega sozinho em loop">🤖 Auto</button>
+            <button class="speed-btn" id="btn-dev-grid" title="Exibir/ocultar Grade de Coordenadas (A1–Z26) no mapa">🗺️ Grade A1</button>
             <button class="speed-btn active" id="btn-dev-fps" title="Ativar/desativar contador de FPS na tela">FPS</button>
           </div>
         </div>
@@ -552,6 +569,25 @@
               <strong id="hud-task-next-title">Ir ao Supermercado do Legit</strong>
               <small id="hud-task-next-sub">Inicia automaticamente ao concluir a atual</small>
             </div>
+          </div>
+
+          <!-- Compact Scrollable Hired Employees Camera Bar -->
+          <div class="hud-employees-panel" id="hud-employees-panel">
+            <div class="hud-employees-header">
+              <span>FUNCIONÁRIOS</span>
+              <span class="hud-employees-count" id="hud-employees-count">0</span>
+            </div>
+            <div class="hud-employees-list" id="hud-employees-list"></div>
+          </div>
+
+          <!-- Compact Scrollable Boost Items Bar (same layout below Funcionários) -->
+          <div class="hud-employees-panel" id="hud-items-panel">
+            <div class="hud-employees-header">
+              <span>ITENS</span>
+              <span class="hud-employees-count" id="hud-items-count">0</span>
+            </div>
+            <div id="hud-items-boost" class="hidden" style="padding:4px 8px;margin-bottom:4px;border-radius:7px;background:rgba(245,158,11,0.2);border:1px solid rgba(251,191,36,0.55);color:#fde68a;font-size:11px;font-weight:800;text-align:center;"></div>
+            <div class="hud-employees-list" id="hud-items-list"></div>
           </div>
         </aside>
 
@@ -710,7 +746,38 @@
         <div class="attribution">© OpenStreetMap contributors</div>
       </div>
 
-      <!-- Guided Tutorial Mentor Widget + Dynamic Pointer Arrow -->
+      <!-- Cargo Index & Logistics Guide Modal (Accessible from Main Menu) -->
+      <div class="shop-modal-backdrop hidden" id="cargo-guide-modal" role="dialog" aria-modal="true" style="z-index:35;">
+        <div class="sk-modal">
+          <div class="garage-mgr-topbar">
+            <button type="button" class="gm-back-btn" id="btn-cargo-guide-back">← Voltar</button>
+            <div class="gm-topbar-center">
+              <span class="gm-topbar-icon">📖</span>
+              <h2>ÍNDICE DE CARGAS & LOGÍSTICA</h2>
+            </div>
+            <div class="gm-topbar-stats">
+              <span class="gm-stat"><strong>27 Cargas</strong></span>
+              <span class="gm-stat"><strong>49 Locais</strong></span>
+              <button class="shop-close-btn" id="btn-close-cargo-guide" title="Fechar (Esc)">✕</button>
+            </div>
+          </div>
+
+          <div class="cg-toolbar">
+            <div class="cg-tabs" id="cargo-guide-tabs"></div>
+            <input
+              type="text"
+              id="cargo-guide-search"
+              class="text-input cg-search"
+              placeholder="Buscar carga, loja, fazenda ou caminhão..."
+            />
+          </div>
+
+          <div class="cg-grid" id="cargo-guide-list"></div>
+        </div>
+      </div>
+
+      <!-- Guided Tutorial Spotlight Dimmer + Mentor Widget + Dynamic Pointer Arrow -->
+      <div class="tutorial-spotlight hidden" id="tutorial-spotlight" aria-hidden="true"></div>
       <div class="tutorial-arrow hidden" id="tutorial-arrow" aria-hidden="true">
         <svg viewBox="0 0 44 52" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path

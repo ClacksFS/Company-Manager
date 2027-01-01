@@ -20,7 +20,14 @@ export type CompanySector =
   | 'container_logistica'
   | 'container_industrial';
 
-export type FarmStyle = 'olivos' | 'silos' | 'ovinos' | 'madeira' | 'cortijo';
+export type FarmStyle =
+  | 'olivos'
+  | 'silos'
+  | 'ovinos'
+  | 'madeira'
+  | 'cortijo'
+  | 'rubens'
+  | 'viveiro_sets';
 
 export interface LocationSeed {
   id: string;
@@ -202,6 +209,18 @@ export const LOCATION_SEEDS: LocationSeed[] = [
     approxX: -125,
     approxZ: 235,
     acceptedCargoIds: ['supermercado'],
+  },
+  {
+    id: 'comp-padaria-muzeka',
+    name: 'Padaria do Muzeka',
+    subtitle: 'Padaria Artesanal • Pães & Bolos',
+    kind: 'company',
+    sector: 'supermercado',
+    accentHex: 0xd97706,
+    reward: 95,
+    approxX: -55,
+    approxZ: 65,
+    acceptedCargoIds: ['padaria'],
   },
 
   // 3) Eletrodomésticos (2)
@@ -675,5 +694,27 @@ export const LOCATION_SEEDS: LocationSeed[] = [
     approxX: 160,
     approxZ: 640,
     acceptedCargoIds: ['carga_viva_ovinos', 'graos', 'azeitonas', 'madeira'],
+  },
+  {
+    id: 'farm-rubens',
+    name: 'Fazenda do Rubens',
+    subtitle: 'Grande Propriedade • Trigo, Farinha & Grãos (M10)',
+    kind: 'farm',
+    farmStyle: 'rubens',
+    reward: 175,
+    approxX: -150,
+    approxZ: -1050,
+    acceptedCargoIds: ['trigo_farinha', 'graos', 'racao', 'azeitonas'],
+  },
+  {
+    id: 'farm-viveiro-sets',
+    name: 'Viveiro Ribeira Verde dos SETS',
+    subtitle: 'Estufas, Paisagismo & Mudas Frutíferas (P14)',
+    kind: 'farm',
+    farmStyle: 'viveiro_sets',
+    reward: 185,
+    approxX: 750,
+    approxZ: 150,
+    acceptedCargoIds: ['mudas_frutiferas', 'frutas', 'azeitonas'],
   },
 ];

@@ -3,8 +3,29 @@ import {
   canVehicleCarry,
   getVehicleSpecById,
   type FleetVehicleSpec,
+  type VehicleCategory,
+  type VehicleUpgradeState,
 } from '../types/logistics.ts';
 import type { SkillBonusesSnapshot } from '../types/skills.ts';
+
+export type DriverLicenseCategory = 'B' | 'C' | 'C+E';
+
+export function canDriverOperateCategory(
+  license: DriverLicenseCategory,
+  vehicleCategory: VehicleCategory,
+): boolean {
+  if (license === 'C+E') return true;
+  if (license === 'C') return vehicleCategory === 'furgao' || vehicleCategory === 'caminhao_medio';
+  return vehicleCategory === 'furgao';
+}
+
+export function getRequiredLicenseForCategory(
+  vehicleCategory: VehicleCategory,
+): DriverLicenseCategory {
+  if (vehicleCategory === 'carreta') return 'C+E';
+  if (vehicleCategory === 'caminhao_medio') return 'C';
+  return 'B';
+}
 import type { RegionMapData } from '../types/map.ts';
 import type { ContractSystem } from './ContractSystem.ts';
 import type { DeliveryLocation } from './DeliverySystem.ts';
@@ -23,6 +44,8 @@ export interface DriverCandidate {
   hireCostEur: number;
   /** Percentage of each delivery kept by the driver; company receives the remaining net profit */
   commissionPct: number;
+  /** CNH license category: B (Vans), C (Vans + Médios), C+E (Vans + Médios + Carretas) */
+  license: DriverLicenseCategory;
   /** Ready for future custom PNG portraits under public/drivers/ */
   avatarUrl: string;
   skills: {
@@ -38,6 +61,10 @@ export interface HiredDriver extends DriverCandidate {
   /** Index inside CompanyProfile.ownedVehicleIds */
   vehicleIndex: number;
   vehicleSpecId: string;
+  /** Driver personal progression: XP, growing salary, and skills */
+  xp: number;
+  /** Fixed salary deducted per completed trip; scales up as driver levels up (commission % stays fixed) */
+  salaryEur: number;
   status: 'idle' | 'working';
   activeContractId: string | null;
   activeDestinationName: string | null;
@@ -75,6 +102,7 @@ export const DRIVER_CANDIDATE_POOL: DriverCandidate[] = [
     experienceYears: 3,
     hireCostEur: 900,
     commissionPct: 18,
+    license: 'B',
     avatarUrl: '/drivers/lucas-mendes.png',
     skills: { economia: 0, pontualidade: 0, seguranca: 0, longaDistancia: 0 },
   },
@@ -87,6 +115,7 @@ export const DRIVER_CANDIDATE_POOL: DriverCandidate[] = [
     experienceYears: 6,
     hireCostEur: 1450,
     commissionPct: 20,
+    license: 'C',
     avatarUrl: '/drivers/mariana-rocha.png',
     skills: { economia: 0, pontualidade: 0, seguranca: 0, longaDistancia: 0 },
   },
@@ -99,6 +128,7 @@ export const DRIVER_CANDIDATE_POOL: DriverCandidate[] = [
     experienceYears: 12,
     hireCostEur: 2200,
     commissionPct: 22,
+    license: 'C+E',
     avatarUrl: '/drivers/carlos-santos.png',
     skills: { economia: 0, pontualidade: 0, seguranca: 0, longaDistancia: 0 },
   },
@@ -111,6 +141,7 @@ export const DRIVER_CANDIDATE_POOL: DriverCandidate[] = [
     experienceYears: 20,
     hireCostEur: 3100,
     commissionPct: 25,
+    license: 'C+E',
     avatarUrl: '/drivers/antonio-silva.png',
     skills: { economia: 0, pontualidade: 0, seguranca: 0, longaDistancia: 0 },
   },
@@ -123,6 +154,7 @@ export const DRIVER_CANDIDATE_POOL: DriverCandidate[] = [
     experienceYears: 5,
     hireCostEur: 1250,
     commissionPct: 19,
+    license: 'C',
     avatarUrl: '/drivers/beatriz-lima.png',
     skills: { economia: 0, pontualidade: 0, seguranca: 0, longaDistancia: 0 },
   },
@@ -135,6 +167,7 @@ export const DRIVER_CANDIDATE_POOL: DriverCandidate[] = [
     experienceYears: 9,
     hireCostEur: 1850,
     commissionPct: 21,
+    license: 'C',
     avatarUrl: '/drivers/diego-morales.png',
     skills: { economia: 0, pontualidade: 0, seguranca: 0, longaDistancia: 0 },
   },
@@ -147,6 +180,7 @@ export const DRIVER_CANDIDATE_POOL: DriverCandidate[] = [
     experienceYears: 2,
     hireCostEur: 750,
     commissionPct: 16,
+    license: 'B',
     avatarUrl: '/drivers/camila-ferreira.png',
     skills: { economia: 0, pontualidade: 0, seguranca: 0, longaDistancia: 0 },
   },
@@ -159,10 +193,66 @@ export const DRIVER_CANDIDATE_POOL: DriverCandidate[] = [
     experienceYears: 15,
     hireCostEur: 2650,
     commissionPct: 23,
+    license: 'C+E',
     avatarUrl: '/drivers/rafael-costa.png',
     skills: { economia: 0, pontualidade: 0, seguranca: 0, longaDistancia: 0 },
   },
 ];
+
+const EXTRA_DRIVER_FIRST_NAMES = [
+  'Gabriel', 'Helena', 'Thiago', 'Juliana', 'Matheus', 'Fernanda', 'Bruno', 'Patrícia',
+  'Eduardo', 'Larissa', 'Felipe', 'Aline', 'Rodrigo', 'Camille', 'Gustavo', 'Renata',
+  'André', 'Paula', 'Leandro', 'Vanessa', 'Vinícius', 'Natália', 'Henrique', 'Sérgio',
+  'Pablo', 'Elena', 'Javier', 'Lucía', 'Álvaro', 'Carmen', 'Miguel', 'Isabel',
+  'Daniel', 'Raquel', 'Hugo', 'Sara', 'Adrián', 'Marta', 'Iván', 'Nuria',
+  'Marco', 'Beatriz', 'Jorge', 'Cláudia', 'Fábio', 'Simone', 'Caio', 'Bárbara',
+  'Murilo', 'Letícia', 'Vítor', 'Priscila',
+];
+
+const EXTRA_DRIVER_LAST_NAMES = [
+  'Almeida', 'Barbosa', 'Cardoso', 'Dias', 'Esteves', 'Fonseca', 'Gomes', 'Herrera',
+  'Iglesias', 'Jiménez', 'Lopes', 'Martins', 'Nogueira', 'Oliveira', 'Pereira', 'Queiroz',
+  'Ribeiro', 'Sousa', 'Teixeira', 'Vargas', 'Moreira', 'Moura', 'Castro', 'Duarte',
+];
+
+const EXTRA_AVATAR_POOL = DRIVER_CANDIDATE_POOL.map((d) => d.avatarUrl);
+
+function buildExpandedCandidatePool(targetPoolSize: number): DriverCandidate[] {
+  const clampedTarget = Math.max(15, Math.min(72, targetPoolSize));
+  const list: DriverCandidate[] = [...DRIVER_CANDIDATE_POOL];
+  const licenseCycle: DriverLicenseCategory[] = ['B', 'C', 'C+E'];
+  for (let i = DRIVER_CANDIDATE_POOL.length; i < clampedTarget; i++) {
+    const idx = i - DRIVER_CANDIDATE_POOL.length;
+    const first = EXTRA_DRIVER_FIRST_NAMES[idx % EXTRA_DRIVER_FIRST_NAMES.length];
+    const last = EXTRA_DRIVER_LAST_NAMES[(idx * 5 + 3) % EXTRA_DRIVER_LAST_NAMES.length];
+    const license = licenseCycle[idx % licenseCycle.length];
+    const level =
+      license === 'C+E'
+        ? 8 + ((idx * 3) % 12)
+        : license === 'C'
+          ? 4 + ((idx * 2) % 8)
+          : 1 + (idx % 5);
+    const experienceYears = Math.max(1, Math.min(22, Math.round(level * 1.15)));
+    const age = 22 + experienceYears + (idx % 9);
+    const rating = Number((4.0 + Math.min(0.9, level * 0.05)).toFixed(1));
+    const commissionPct = Math.min(26, 15 + Math.floor(level / 2));
+    const hireCostEur = 750 + level * 155;
+    list.push({
+      id: `drv-ext-${idx + 1}`,
+      name: `${first} ${last}`,
+      age,
+      level,
+      rating,
+      experienceYears,
+      hireCostEur,
+      commissionPct,
+      license,
+      avatarUrl: EXTRA_AVATAR_POOL[idx % EXTRA_AVATAR_POOL.length],
+      skills: { economia: 0, pontualidade: 0, seguranca: 0, longaDistancia: 0 },
+    });
+  }
+  return list;
+}
 
 export interface DriverGpsMarker {
   id: string;
@@ -345,13 +435,97 @@ export class DriverSystem {
     return this.hired;
   }
 
-  public getAvailableCandidates(): DriverCandidate[] {
+  public getDriverCameraAnchor(
+    driverId: string,
+  ): { position: THREE.Vector3; headingRad: number; speed: number } | null {
+    const drv = this.hired.find((d) => d.id === driverId);
+    if (!drv) return null;
+    const vis = this.visuals.get(drv.id);
+    if (drv.status === 'working' && vis && vis.mesh.visible) {
+      return {
+        position: vis.currentPos,
+        headingRad: vis.mesh.rotation.y,
+        speed: 14,
+      };
+    }
+    const [hx, hz] = this.getHomeWorldPos(drv.garageId);
+    let cached = this.idlePosCache.get(drv.id);
+    if (!cached) {
+      cached = new THREE.Vector3(hx, 0.3, hz);
+      this.idlePosCache.set(drv.id, cached);
+    } else {
+      cached.set(hx, 0.3, hz);
+    }
+    return {
+      position: cached,
+      headingRad: 0,
+      speed: 0,
+    };
+  }
+
+  public getAvailableCandidates(totalFleetSlots = 8): DriverCandidate[] {
     const hiredIds = new Set(this.hired.map((d) => d.id));
-    return DRIVER_CANDIDATE_POOL.filter((c) => !hiredIds.has(c.id));
+    // Dynamically scale the pool with a generous minimum (15) to cover B, C, and C+E licenses
+    const pool = buildExpandedCandidatePool(Math.max(15, totalFleetSlots + 6));
+    return pool.filter((c) => !hiredIds.has(c.id));
   }
 
   public isVehicleAssigned(vehicleIndex: number): boolean {
     return this.hired.some((d) => d.vehicleIndex === vehicleIndex);
+  }
+
+  public getWorkingVehicleIndices(): Set<number> {
+    const set = new Set<number>();
+    for (const d of this.hired) {
+      if (d.status === 'working') set.add(d.vehicleIndex);
+    }
+    return set;
+  }
+
+  public reassignDriverVehicle(
+    driverId: string,
+    newVehicleIndex: number,
+    newVehicleSpecId: string,
+    newGarageId: string,
+  ): { ok: boolean; error?: string } {
+    const drv = this.hired.find((d) => d.id === driverId);
+    if (!drv) return { ok: false, error: 'Motorista não encontrado.' };
+    if (drv.status === 'working') {
+      return { ok: false, error: 'Aguarde o motorista concluir a entrega atual para trocar de veículo.' };
+    }
+    const targetSpec = getVehicleSpecById(newVehicleSpecId);
+    if (!canDriverOperateCategory(drv.license ?? 'B', targetSpec.category)) {
+      return {
+        ok: false,
+        error: `${drv.name} possui CNH ${drv.license ?? 'B'} e precisa de CNH ${getRequiredLicenseForCategory(targetSpec.category)} para dirigir ${targetSpec.name}.`,
+      };
+    }
+    const occupied = this.hired.find(
+      (d) => d.id !== driverId && d.vehicleIndex === newVehicleIndex,
+    );
+    if (occupied) {
+      return { ok: false, error: `Este veículo já está com ${occupied.name}.` };
+    }
+    drv.vehicleIndex = newVehicleIndex;
+    drv.vehicleSpecId = newVehicleSpecId;
+    drv.garageId = newGarageId;
+    drv.lastEventText = 'Veículo atualizado — pronto para novas entregas.';
+    // Clear cached 3D visual so it rebuilds with the new vehicle model on next trip
+    const oldVis = this.visuals.get(drv.id);
+    if (oldVis) {
+      this.group.remove(oldVis.mesh);
+      disposeObject3D(oldVis.mesh);
+      this.visuals.delete(drv.id);
+    }
+    return { ok: true };
+  }
+
+  public shiftVehicleIndicesAfterSale(soldVehicleIndex: number): void {
+    for (const drv of this.hired) {
+      if (drv.vehicleIndex > soldVehicleIndex) {
+        drv.vehicleIndex -= 1;
+      }
+    }
   }
 
   public hireDriver(
@@ -362,9 +536,12 @@ export class DriverSystem {
   ): HiredDriver {
     const driver: HiredDriver = {
       ...candidate,
+      skills: { ...candidate.skills },
       garageId,
       vehicleIndex,
       vehicleSpecId,
+      xp: 0,
+      salaryEur: 12 + candidate.level * 5,
       status: 'idle',
       activeContractId: null,
       activeDestinationName: null,
@@ -392,6 +569,7 @@ export class DriverSystem {
     simDt: number,
     contractSystem: ContractSystem,
     ownedVehicleIds: string[],
+    vehicleUpgrades: VehicleUpgradeState[] = [],
   ): { changed: boolean; completedEvents: DriverTripCompletedEvent[] } {
     const dt = Math.min(simDt, 2.5);
     const result = this.reusableUpdateResult;
@@ -405,11 +583,12 @@ export class DriverSystem {
       const vehicle: FleetVehicleSpec = getVehicleSpecById(specId);
 
       if (drv.status === 'idle') {
-        // Look for any accepted contract waiting in Base HQ warehouse compatible with this driver's vehicle
+        // Look for any regular accepted contract waiting in Base HQ warehouse (special missions are player-exclusive!)
         const ready = contractSystem
           .getAcceptedContracts()
           .find(
             (c) =>
+              !c.specialMission &&
               c.status === 'in_warehouse' &&
               c.remainingLoads > 0 &&
               canVehicleCarry(vehicle, c.cargoCategory),
@@ -417,14 +596,22 @@ export class DriverSystem {
         if (ready) {
           const claim = contractSystem.claimLoadsForDriver(ready.id, vehicle);
           if (claim.ok && claim.loadsClaimed && claim.grossRewardEur) {
-            const driverMoneyMult = this.skillBonuses?.driverMoneyMult ?? 1;
-            const netRewardEur = Math.max(
-              1,
-              Math.round(claim.grossRewardEur * (1 - drv.commissionPct / 100) * driverMoneyMult),
+            const upg = vehicleUpgrades[drv.vehicleIndex];
+            const speedUpgBonus = (upg?.speedLevel ?? 0) * 0.03; // up to +9% faster
+            const capUpgMult = 1 + (upg?.capacityLevel ?? 0) * 0.03; // up to +9% efficiency
+            const driverMoneyMult = (this.skillBonuses?.driverMoneyMult ?? 1) * capUpgMult;
+            const salaryCost = drv.salaryEur ?? (12 + drv.level * 5);
+            const afterCommission = Math.round(
+              claim.grossRewardEur * (1 - drv.commissionPct / 100) * driverMoneyMult,
             );
-            // Faster slightly with higher driver experience/rating
+            const netRewardEur = Math.max(1, afterCommission - salaryCost);
+            // Slightly faster with driver experience, pontualidade skill & vehicle speed upgrades (+9% max)
             const baseTripSec = 24 + claim.loadsClaimed * 5;
-            const tripSec = Math.max(14, Math.round(baseTripSec * (1 - Math.min(0.2, drv.experienceYears * 0.008))));
+            const speedBonus = Math.min(
+              0.36,
+              drv.experienceYears * 0.008 + (drv.skills.pontualidade / 100) * 0.12 + speedUpgBonus,
+            );
+            const tripSec = Math.max(11, Math.round(baseTripSec * (1 - speedBonus)));
             drv.status = 'working';
             drv.activeContractId = ready.id;
             drv.activeDestinationName = ready.locationName;
@@ -487,6 +674,26 @@ export class DriverSystem {
 
           drv.completedTrips += 1;
           drv.totalNetProfitEur += netProfitEur;
+          // Driver personal progression: XP, Level, Skills & growing fixed Salary (commission % stays fixed)
+          const drvXpGain = 14 + loads * 4;
+          drv.xp = (drv.xp ?? 0) + drvXpGain;
+          let drvLeveledUp = false;
+          const skillKeys: Array<keyof HiredDriver['skills']> = [
+            'economia',
+            'pontualidade',
+            'seguranca',
+            'longaDistancia',
+          ];
+          while (drv.xp >= drv.level * 55) {
+            drv.xp -= drv.level * 55;
+            drv.level += 1;
+            drv.experienceYears = Math.min(25, drv.experienceYears + 1);
+            drv.salaryEur = 12 + drv.level * 5;
+            const chosenSkill = skillKeys[(drv.level - 1) % skillKeys.length];
+            drv.skills[chosenSkill] = Math.min(100, (drv.skills[chosenSkill] ?? 0) + 10);
+            drvLeveledUp = true;
+          }
+          const salaryPaid = drv.salaryEur ?? (12 + drv.level * 5);
           drv.status = 'idle';
           drv.activeContractId = null;
           drv.activeDestinationName = null;
@@ -496,7 +703,9 @@ export class DriverSystem {
           drv.activeNetRewardEur = 0;
           drv.activeTripTotalSec = 0;
           drv.activeTripLeftSec = 0;
-          drv.lastEventText = `Entregou ${loads} cargas em ${destName} (+€ ${netProfitEur} líquido após ${drv.commissionPct}% comissão).`;
+          drv.lastEventText = drvLeveledUp
+            ? `⭐ Subiu para Nv. ${drv.level}! Entregou ${loads} cargas em ${destName} (+€ ${netProfitEur} líquido • salário € ${salaryPaid}).`
+            : `Entregou ${loads} cargas em ${destName} (+€ ${netProfitEur} líquido • ${drv.commissionPct}% com. + € ${salaryPaid} salário).`;
 
           completedEvents.push({
             driverName: drv.name,

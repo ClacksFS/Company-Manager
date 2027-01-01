@@ -1,5 +1,6 @@
 import type { DomRefs } from '../dom';
 import type { AppState, ContractsTab } from '../state';
+import { CARGO_CATEGORIES } from '../types/logistics';
 import { formatTimer, renderPriceTrendBadge } from '../utils/vehicleSilhouette';
 import type { CameraMode } from '../world/CameraController';
 import type { DeliveryLocation } from '../world/DeliverySystem';
@@ -74,9 +75,11 @@ export function createContractsModal(deps: ContractsModalDeps): ContractsModalCo
       for (const offer of offers) {
         const pct = Math.max(0, Math.min(100, (offer.acceptTimeLeftSec / offer.acceptDurationSec) * 100));
         const tripsEst = Math.ceil(offer.totalLoads / Math.max(1, activeVeh.slots));
+        const perTripLoads = Math.min(offer.totalLoads, Math.max(1, activeVeh.slots));
+        const perTripPay = perTripLoads * offer.rewardPerLoadEur;
         const tripText =
           tripsEst > 1
-            ? `${offer.totalLoads} cargas (~${tripsEst} viagens)`
+            ? `${offer.totalLoads} cargas (${tripsEst} viagens • € ${perTripPay.toLocaleString('pt-BR')}/viagem)`
             : `${offer.totalLoads} cargas (1 viagem)`;
         const sp = offer.specialMission;
         const row = document.createElement('div');
@@ -95,7 +98,8 @@ export function createContractsModal(deps: ContractsModalDeps): ContractsModalCo
             <div class="contract-timer-bar"><div class="contract-timer-fill${pct < 30 ? ' urgent' : ''}" style="width:${pct.toFixed(0)}%"></div></div>
           </div>
           <div class="contract-actions">
-            <span class="contract-pay">+€ ${offer.rewardEur}</span>
+            <span class="contract-pay">+€ ${offer.rewardEur.toLocaleString('pt-BR')}</span>
+            <span class="contract-meta" style="font-size:10.5px;">${tripsEst > 1 ? `€ ${perTripPay.toLocaleString('pt-BR')}/viagem (${tripsEst}x)` : '1 viagem'}</span>
             <button type="button" class="contract-btn${sp ? ' special' : ''}">Aceitar</button>
           </div>
         `;
@@ -118,10 +122,26 @@ export function createContractsModal(deps: ContractsModalDeps): ContractsModalCo
     }
 
     if (state.activeContractsTab === 'warehouse') {
+      const catStats = world.contractSystem.getWarehouseCategoryStats();
+      const catBar = document.createElement('div');
+      catBar.style.cssText =
+        'display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.16);font-size:11.5px;color:#cbd5e1;';
+      catBar.innerHTML = `<span style="color:#94a3b8;font-weight:700;">Setores do Armazém:</span>${catStats
+        .map((s) => {
+          const info = CARGO_CATEGORIES[s.category];
+          const full = s.used >= s.capacity;
+          return `<span style="padding:2px 8px;border-radius:999px;background:${full ? 'rgba(239,68,68,0.18)' : 'rgba(245,158,11,0.14)'};color:${full ? '#fca5a5' : '#fbbf24'};font-weight:700;">${info.icon} ${info.label}: ${s.used}/${s.capacity}</span>`;
+        })
+        .join('')}`;
+      dom.contractsListEl.appendChild(catBar);
+
       const accepted = world.contractSystem.getAcceptedContracts();
       if (accepted.length === 0) {
-        dom.contractsListEl.innerHTML =
-          '<p class="contract-meta">Armazém da Sede vazio. Aceite contratos na aba "Ofertas" para poder carregar seu veículo.</p>';
+        const emptyP = document.createElement('p');
+        emptyP.className = 'contract-meta';
+        emptyP.textContent =
+          'Armazém da Sede vazio. Aceite contratos na aba "Ofertas" para poder carregar seu veículo.';
+        dom.contractsListEl.appendChild(emptyP);
         return;
       }
       const inRoute = world.deliverySystem.isRouteInProgress();
@@ -130,10 +150,18 @@ export function createContractsModal(deps: ContractsModalDeps): ContractsModalCo
         const pct = Math.max(0, Math.min(100, (c.deliveryTimeLeftSec / c.deliveryDurationSec) * 100));
         const isTransit = c.status === 'in_transit';
         const tripsLeft = Math.ceil(c.remainingLoads / Math.max(1, activeVeh.slots));
+        const perTripLoads = Math.min(c.remainingLoads, Math.max(1, activeVeh.slots));
+        const perTripPay = perTripLoads * c.rewardPerLoadEur;
+        const remainingTotalPay = c.remainingLoads * c.rewardPerLoadEur;
         const progressText =
           c.deliveredLoads > 0
-            ? `Entregues: <b>${c.deliveredLoads}/${c.totalLoads}</b> • Faltam <b>${c.remainingLoads}</b> (${tripsLeft} ${tripsLeft === 1 ? 'viagem' : 'viagens'})`
-            : `<b>${c.remainingLoads}/${c.totalLoads} cargas</b> (${tripsLeft} ${tripsLeft === 1 ? 'viagem' : 'viagens'} com ${activeVeh.name})`;
+            ? `Entregues: <b>${c.deliveredLoads}/${c.totalLoads}</b> • Faltam <b>${c.remainingLoads}</b> (${tripsLeft} ${tripsLeft === 1 ? 'viagem' : 'viagens'} • € ${perTripPay.toLocaleString('pt-BR')}/viagem)`
+            : `<b>${c.remainingLoads}/${c.totalLoads} cargas</b> (${tripsLeft} ${tripsLeft === 1 ? 'viagem' : 'viagens'} com ${activeVeh.name} • € ${perTripPay.toLocaleString('pt-BR')}/viagem)`;
+        const breachFineEur = world.contractSystem.calculateBreachPenaltyEur(c);
+        const cancelTitle =
+          breachFineEur > 0
+            ? `Cancelar contrato (Multa 2x: -€ ${breachFineEur.toLocaleString('pt-BR')})`
+            : 'Remover contrato do Armazém (Isento de multa)';
         const sp = c.specialMission;
         const row = document.createElement('div');
         row.className = `contract-row${isTransit ? ' in-transit' : ''}${sp ? ' special-mission' : ''}`;
@@ -150,15 +178,41 @@ export function createContractsModal(deps: ContractsModalDeps): ContractsModalCo
             <div class="contract-timer-bar"><div class="contract-timer-fill${pct < 25 ? ' urgent' : ''}" style="width:${pct.toFixed(0)}%"></div></div>
           </div>
           <div class="contract-actions">
-            <span class="contract-pay">+€ ${c.rewardEur}</span>
-            <button type="button" class="contract-btn launch" ${isTransit || inRoute || state.mustEquipFirstVehicle ? 'disabled' : ''}>
-              ${isTransit ? 'Em entrega' : inRoute ? 'Volte à Sede' : '📦 Carregar na Doca'}
-            </button>
+            <span class="contract-pay">+€ ${remainingTotalPay.toLocaleString('pt-BR')}</span>
+            <span class="contract-meta" style="font-size:10.5px;">${tripsLeft > 1 ? `€ ${perTripPay.toLocaleString('pt-BR')}/viagem (${tripsLeft}x)` : '1 viagem'}</span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button type="button" class="contract-btn launch" data-action="launch" ${isTransit || inRoute || state.mustEquipFirstVehicle ? 'disabled' : ''}>
+                ${isTransit ? 'Em entrega' : inRoute ? 'Volte à Sede' : '📦 Carregar na Doca'}
+              </button>
+              ${!isTransit ? `<button type="button" class="contract-btn" data-action="cancel" title="${cancelTitle}" style="background:rgba(239,68,68,0.18);border-color:rgba(239,68,68,0.45);color:#fca5a5;">🗑️</button>` : ''}
+            </div>
           </div>
         `;
-        row.querySelector('button')!.addEventListener('click', () => {
+        row.querySelector('[data-action="launch"]')?.addEventListener('click', () => {
           close();
           deps.openCargoLoadingModal(c.id);
+        });
+        row.querySelector('[data-action="cancel"]')?.addEventListener('click', () => {
+          const res = world.contractSystem!.cancelAcceptedContract(c.id);
+          if (!res.ok && res.error) {
+            showContractsAlert(res.error);
+          } else {
+            if (res.penaltyEur && res.penaltyEur > 0 && world.deliverySystem) {
+              world.deliverySystem.deductPenalty(res.penaltyEur);
+              showContractsAlert(
+                `⚠️ Multa por cancelar contrato: -€ ${res.penaltyEur.toLocaleString('pt-BR')} (${res.contractName ?? c.cargoLabel})!`,
+              );
+            }
+            if (state.activeProfile && world.deliverySystem) {
+              state.activeProfile = {
+                ...state.activeProfile,
+                money: world.deliverySystem.getMoney(),
+                savedAt: new Date().toISOString(),
+              };
+              deps.saveCompanyProfile(state.activeProfile);
+            }
+          }
+          render();
         });
         dom.contractsListEl.appendChild(row);
       }
@@ -184,29 +238,64 @@ export function createContractsModal(deps: ContractsModalDeps): ContractsModalCo
 
   const handleVisitArrived = (visitedLoc: DeliveryLocation): void => {
     if (!world.contractSystem || !dom.charDialogModalEl) return;
+    const isMuzeka = visitedLoc.id === 'comp-padaria-muzeka';
+    const isRubens = visitedLoc.id === 'farm-rubens';
+    const isSets = visitedLoc.id === 'farm-viveiro-sets';
     const check = world.contractSystem.checkOnSiteRareContract(visitedLoc.id);
     state.pendingVisitOffer = check.available && check.offer ? check.offer : null;
+
     if (dom.charDialogNameEl) {
-      dom.charDialogNameEl.textContent = 'Legit — Dono do Supermercado do Legit';
+      dom.charDialogNameEl.textContent = isMuzeka
+        ? 'Muzeka — Dono da Padaria do Muzeka'
+        : isRubens
+          ? 'Rubens — Dono da Fazenda do Rubens'
+          : isSets
+            ? 'SETS — Dono do Viveiro Ribeira Verde dos SETS'
+            : 'Legit — Dono do Supermercado do Legit';
     }
+    const avatarImg = dom.charDialogModalEl.querySelector<HTMLImageElement>('img');
+    if (avatarImg) {
+      avatarImg.src = isMuzeka
+        ? '/characters/muzeka.png'
+        : isRubens
+          ? '/characters/rubens.png'
+          : isSets
+            ? '/characters/sets.png'
+            : '/characters/legit.png';
+    }
+
     if (check.available && check.offer) {
       if (dom.charDialogTextEl) {
-        dom.charDialogTextEl.textContent =
-          '“Que bom que você veio até o Supermercado do Legit! Separei um lote raro silencioso aqui na loja — vale mais que os contratos normais!”';
+        dom.charDialogTextEl.textContent = check.offer.specialMission?.quote
+          ? `“${check.offer.specialMission.quote}”`
+          : '“Separei um lote especial para quem vem direto aqui!”';
       }
       if (dom.charDialogOfferBoxEl) {
+        const bonusItem = check.offer.specialMission?.bonusItemReward;
+        const bonusItemHtml = bonusItem
+          ? ` • <b style="color:#facc15;">🎁 +${bonusItem.quantity}× ${bonusItem.itemIcon} ${bonusItem.itemLabel}</b>`
+          : '';
         dom.charDialogOfferBoxEl.innerHTML = `
           <strong>${check.offer.cargoIcon} ${check.offer.cargoLabel} • ${check.offer.totalLoads} cargas (${check.offer.weightKg} kg)</strong>
-          <span>Pagamento: <b>+€ ${check.offer.rewardEur}</b> (${renderPriceTrendBadge(check.offer.priceDeltaPct)}) • ⚡ +${check.offer.baseXp} XP (+5% no prazo)</span>
+          <span>Pagamento: <b>+€ ${check.offer.rewardEur}</b> (${renderPriceTrendBadge(check.offer.priceDeltaPct)}) • ⚡ +${check.offer.baseXp} XP (+5% no prazo)${bonusItemHtml}</span>
         `;
         dom.charDialogOfferBoxEl.classList.remove('hidden');
       }
       dom.btnCharAccept?.classList.remove('hidden');
     } else {
       if (dom.charDialogTextEl) {
-        dom.charDialogTextEl.textContent = check.cooldownRemainingSec
-          ? `“Por enquanto não chegou nenhum lote novo aqui no Supermercado do Legit. Dê uma passada novamente daqui a pouco!”`
-          : '“Hoje ainda não pintou nenhum contrato raro aqui no Supermercado do Legit. Vale a pena passar outra hora pra conferir!”';
+        const minsLeft = check.cooldownRemainingSec ? Math.ceil(check.cooldownRemainingSec / 60) : 10;
+        if (isMuzeka) {
+          dom.charDialogTextEl.textContent = `“A próxima fornada especial da Padaria do Muzeka sai em cerca de ${minsLeft} min. Volte logo mais!”`;
+        } else if (isRubens) {
+          dom.charDialogTextEl.textContent = `“O próximo carregamento especial da Fazenda do Rubens fica pronto em cerca de ${minsLeft} min. Passe aqui depois!”`;
+        } else if (isSets) {
+          dom.charDialogTextEl.textContent = `“As próximas mudas frutíferas das estufas do Viveiro dos SETS ficam prontas em cerca de ${minsLeft} min!”`;
+        } else {
+          dom.charDialogTextEl.textContent = check.cooldownRemainingSec
+            ? `“Por enquanto não chegou nenhum lote novo aqui no Supermercado do Legit. Dê uma passada novamente daqui a pouco!”`
+            : '“Hoje ainda não pintou nenhum contrato raro aqui no Supermercado do Legit. Vale a pena passar outra hora pra conferir!”';
+        }
       }
       dom.charDialogOfferBoxEl?.classList.add('hidden');
       dom.btnCharAccept?.classList.add('hidden');

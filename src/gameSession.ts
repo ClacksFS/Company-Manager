@@ -5,6 +5,7 @@ import { getVehicleSpecById, type FleetVehicleSpec } from './types/logistics';
 import { computeSkillBonuses } from './types/skills';
 import type { CameraMode } from './world/CameraController';
 import type { WorldSystems } from './world/mapLoader';
+import { applyOfflineProgress } from './world/OfflineProgress';
 import { saveToSlot, type CompanyProfile } from './world/SaveManager';
 import type { TutorialManager } from './world/TutorialManager';
 
@@ -18,9 +19,11 @@ export interface GameSessionDeps {
   setSimSpeed: (mult: number) => void;
   refreshContinueButton: () => void;
   refreshContractsAndLevelHud: () => void;
+  refreshEmployeesBar: () => void;
   refreshVehicleSubtitle: () => void;
   refreshBaseLevelUi: () => void;
   syncBaseLoadCardVisibility: () => void;
+  showLevelUpToast: (title: string, desc: string) => void;
   openShopModal: () => void;
   clearUiTimersAndPins: () => void;
 }
@@ -72,17 +75,41 @@ export function createGameSession(deps: GameSessionDeps): GameSessionController 
 
   const syncOwnedFleetMeshes = (): void => {
     if (!state.activeProfile || !world.deliverySystem) return;
+    const workingDriverIndices = world.driverSystem.getWorkingVehicleIndices();
+    const playerInRoute = world.deliverySystem.isRouteInProgress();
+    let skippedPlayerActive = false;
+
     const baseSpecs: FleetVehicleSpec[] = [];
+    const parkedGarageIds: string[] = [];
+    const parkedGarageHomes: string[] = [];
+
     for (let i = 0; i < state.activeProfile.ownedVehicleIds.length; i++) {
+      const vid = state.activeProfile.ownedVehicleIds[i];
       const home = state.activeProfile.vehicleHomes[i] ?? 'base-hq';
+      // Hide parked 3D vehicle while a hired driver is currently out delivering with it
+      if (workingDriverIndices.has(i)) continue;
+      // Hide parked 3D duplicate of the player's active vehicle while the player is driving a route
+      if (
+        playerInRoute &&
+        !skippedPlayerActive &&
+        vid === state.activeProfile.activeVehicleId &&
+        !world.driverSystem.isVehicleAssigned(i)
+      ) {
+        skippedPlayerActive = true;
+        continue;
+      }
+
       if (home === 'base-hq') {
-        baseSpecs.push(getVehicleSpecById(state.activeProfile.ownedVehicleIds[i]));
+        baseSpecs.push(getVehicleSpecById(vid));
+      } else {
+        parkedGarageIds.push(vid);
+        parkedGarageHomes.push(home);
       }
     }
     world.deliverySystem.setOwnedFleet(baseSpecs);
     world.garageSystem?.syncParkedVehicles(
-      state.activeProfile.ownedVehicleIds,
-      state.activeProfile.vehicleHomes,
+      parkedGarageIds,
+      parkedGarageHomes,
       state.activeProfile.colorHex,
     );
   };
@@ -91,8 +118,9 @@ export function createGameSession(deps: GameSessionDeps): GameSessionController 
     state.activeProfile = profile;
 
     dom.hudCompanyNameEl.textContent = profile.name;
-    dom.hudCompanyDotEl.style.background = profile.colorHex;
-    dom.hudCompanyDotEl.style.boxShadow = `0 0 10px ${profile.colorHex}`;
+    dom.hudCompanyDotEl.style.background = `${profile.colorHex}33`;
+    dom.hudCompanyDotEl.style.borderColor = profile.colorHex;
+    dom.hudCompanyDotEl.style.boxShadow = `0 0 10px ${profile.colorHex}66`;
 
     world.deliverySystem?.setCompanyIdentity(profile.name, profile.colorHex);
     world.deliverySystem?.setBaseLevel(profile.baseLevel);
@@ -108,7 +136,9 @@ export function createGameSession(deps: GameSessionDeps): GameSessionController 
       profile.baseLevel,
       profile.acceptedContracts ?? [],
     );
+    state.followedDriverId = null;
     deps.refreshContractsAndLevelHud();
+    deps.refreshEmployeesBar();
     state.mustEquipFirstVehicle = !profile.activeVehicleId;
     if (profile.activeVehicleId) {
       world.deliverySystem?.setActiveVehicle(getVehicleSpecById(profile.activeVehicleId));
@@ -118,7 +148,31 @@ export function createGameSession(deps: GameSessionDeps): GameSessionController 
     }
     syncOwnedFleetMeshes();
     world.deliverySystem?.restoreProgress(profile.money, profile.completedDeliveries);
+
+    // Process offline employee progress (isolated in src/world/OfflineProgress.ts)
+    if (world.contractSystem && world.deliverySystem) {
+      const offline = applyOfflineProgress(profile, world.contractSystem, world.driverSystem);
+      if (offline) {
+        world.deliverySystem.addMoney(offline.totalNetProfitEur);
+        profile = {
+          ...profile,
+          money: world.deliverySystem.getMoney(),
+          companyLevel: world.contractSystem.getCompanyLevel(),
+          xp: world.contractSystem.getXp(),
+          hiredDrivers: world.driverSystem.getHiredDrivers(),
+          acceptedContracts: world.contractSystem.getAcceptedContracts(),
+        };
+        const mins = Math.max(1, Math.round(offline.elapsedSec / 60));
+        deps.showLevelUpToast(
+          `🌙 Progresso Offline (${mins} min)`,
+          `Sua equipe concluiu ${offline.tripsCompleted} viagens: +€ ${offline.totalNetProfitEur.toLocaleString('pt-BR')} e +${offline.totalXpGained} XP!`,
+        );
+      }
+    }
+
     saveCompanyProfile(profile);
+    deps.refreshContractsAndLevelHud();
+    deps.refreshEmployeesBar();
     deps.refreshContinueButton();
     deps.refreshVehicleSubtitle();
     deps.refreshBaseLevelUi();
@@ -158,6 +212,7 @@ export function createGameSession(deps: GameSessionDeps): GameSessionController 
       });
     }
     state.inMainMenu = true;
+    state.followedDriverId = null;
     state.devAutoPlay = false;
     state.devAutoCooldown = 0;
     dom.btnDevAuto?.classList.remove('active');

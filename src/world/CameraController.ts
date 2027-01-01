@@ -54,6 +54,7 @@ export class CameraController {
   private desiredChasePitch = 0.52;
   private chaseDistance = 26;
   private desiredChaseDistance = 26;
+  private smoothedChaseHeading = 0;
 
   private readonly keysPressed = new Set<string>();
   private readonly raycaster = new THREE.Raycaster();
@@ -405,13 +406,24 @@ export class CameraController {
       return;
     }
 
-    // Chase camera with full 360° orbital inspection around the vehicle
-    const orbitSmooth = 1 - Math.exp(-12 * dt);
+    // Chase camera with full 360° orbital inspection & slow, comfortable cornering transition
+    const orbitSmooth = 1 - Math.exp(-10 * dt);
     this.chaseYawOffset = THREE.MathUtils.lerp(this.chaseYawOffset, this.desiredChaseYawOffset, orbitSmooth);
     this.chasePitch = THREE.MathUtils.lerp(this.chasePitch, this.desiredChasePitch, orbitSmooth);
     this.chaseDistance = THREE.MathUtils.lerp(this.chaseDistance, this.desiredChaseDistance, orbitSmooth);
 
-    const orbitAngle = anchor.headingRad + this.chaseYawOffset;
+    if (!this.followInitialized) {
+      this.smoothedChaseHeading = anchor.headingRad;
+    } else {
+      const diff = Math.atan2(
+        Math.sin(anchor.headingRad - this.smoothedChaseHeading),
+        Math.cos(anchor.headingRad - this.smoothedChaseHeading),
+      );
+      const headingSmooth = 1 - Math.exp(-2.4 * dt);
+      this.smoothedChaseHeading += diff * headingSmooth;
+    }
+
+    const orbitAngle = this.smoothedChaseHeading + this.chaseYawOffset;
     const horizDist = Math.cos(this.chasePitch) * this.chaseDistance;
     const height = Math.max(2.4, Math.sin(this.chasePitch) * this.chaseDistance);
 
@@ -431,9 +443,10 @@ export class CameraController {
       this.followLookAt.copy(this.desiredLookVec);
       this.followInitialized = true;
     } else {
-      const smooth = 1 - Math.exp(-10 * dt);
-      this.followPos.lerp(this.desiredPosVec, smooth);
-      this.followLookAt.lerp(this.desiredLookVec, smooth);
+      const posSmooth = 1 - Math.exp(-5.0 * dt);
+      const lookSmooth = 1 - Math.exp(-5.8 * dt);
+      this.followPos.lerp(this.desiredPosVec, posSmooth);
+      this.followLookAt.lerp(this.desiredLookVec, lookSmooth);
     }
 
     this.camera.position.copy(this.followPos);

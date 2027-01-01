@@ -1,11 +1,13 @@
 import type { DomRefs } from '../dom';
 import type { SceneContext } from '../scene';
 import { SPEED_OPTIONS, type AppState, type ContractsTab, type ShopTab } from '../state';
-import { VEHICLE_IMPLEMENTS } from '../types/logistics';
 import { getAvailableSkillPoints } from '../types/skills';
+import { buildVehicleSilhouetteSvg } from '../utils/vehicleSilhouette';
 import type { CameraMode } from '../world/CameraController';
+import { SPECIAL_ITEMS_LIST } from '../world/ContractSystem';
 import type { DeliverySnapshot } from '../world/DeliverySystem';
 import type { WorldSystems } from '../world/mapLoader';
+import type { CompanyProfile } from '../world/SaveManager';
 import type { TutorialManager } from '../world/TutorialManager';
 
 export interface HudDeps {
@@ -15,6 +17,8 @@ export interface HudDeps {
   world: WorldSystems;
   tutorial: TutorialManager;
   persistActiveProfile: (money: number, completedDeliveries: number) => void;
+  saveCompanyProfile: (profile: CompanyProfile) => void;
+  syncOwnedFleetMeshes: () => void;
   returnToMainMenu: () => void;
   openShopModal: (tab?: ShopTab) => void;
   closeShopModal: () => void;
@@ -47,6 +51,8 @@ export interface HudController {
   refreshContractsAndLevelHud: () => void;
   refreshSkillPointsHud: () => void;
   refreshScheduledTaskUi: () => void;
+  refreshEmployeesBar: () => void;
+  refreshItemsBar: () => void;
   showLevelUpToast: (title: string, desc: string) => void;
   updateDeliveryUi: (snap: DeliverySnapshot) => void;
   clearTimers: () => void;
@@ -73,6 +79,8 @@ export function createHud(deps: HudDeps): HudController {
     dom.controlsFooterEl?.classList.toggle('hidden', mode === 'interior');
     dom.hudBottomDockEl?.classList.toggle('hidden', mode === 'interior');
     dom.hudTaskPanelEl?.classList.toggle('hidden', mode === 'interior');
+    dom.hudEmployeesPanelEl?.classList.toggle('hidden', mode === 'interior');
+    dom.hudItemsPanelEl?.classList.toggle('hidden', mode === 'interior');
     for (const btn of dom.camButtons) {
       btn.classList.toggle('active', btn.dataset.cam === mode);
     }
@@ -90,6 +98,8 @@ export function createHud(deps: HudDeps): HudController {
       !dom.cargoModalEl.classList.contains('hidden') ||
       !dom.shopModalEl.classList.contains('hidden') ||
       !dom.contractsModalEl.classList.contains('hidden') ||
+      !dom.deliveryCardEl.classList.contains('hidden') ||
+      !dom.deliveryAnimModalEl.classList.contains('hidden') ||
       Boolean(dom.fleetMapModalEl && !dom.fleetMapModalEl.classList.contains('hidden')) ||
       Boolean(dom.garageUpgradeModalEl && !dom.garageUpgradeModalEl.classList.contains('hidden')) ||
       Boolean(dom.baseUpgradeModalEl && !dom.baseUpgradeModalEl.classList.contains('hidden')) ||
@@ -115,11 +125,24 @@ export function createHud(deps: HudDeps): HudController {
     const vehicleSubtitleEl = document.getElementById('hud-vehicle-subtitle');
     if (vehicleSubtitleEl && world.deliverySystem) {
       if (!state.activeProfile?.activeVehicleId) {
-        vehicleSubtitleEl.textContent = 'La Albuera • Nenhum veículo equipado';
+        vehicleSubtitleEl.textContent = 'Nenhum veículo equipado';
         return;
       }
       const v = world.deliverySystem.getActiveVehicle();
-      vehicleSubtitleEl.textContent = `La Albuera • ${v.name} (${VEHICLE_IMPLEMENTS[v.implement].label})`;
+      const colorHex = state.activeProfile?.colorHex ?? '#f59e0b';
+      vehicleSubtitleEl.innerHTML = `
+        <img class="hud-veh-mini-img" src="${v.imageUrl}" alt="${v.name}" />
+        <span class="hud-veh-mini-svg hidden">${buildVehicleSilhouetteSvg(v, colorHex)}</span>
+        <span>${v.name}</span>
+      `;
+      const img = vehicleSubtitleEl.querySelector<HTMLImageElement>('.hud-veh-mini-img');
+      const svgWrap = vehicleSubtitleEl.querySelector<HTMLSpanElement>('.hud-veh-mini-svg');
+      const showSvg = (): void => {
+        img?.classList.add('hidden');
+        svgWrap?.classList.remove('hidden');
+      };
+      img?.addEventListener('error', showSvg);
+      if (img && img.complete && img.naturalWidth === 0) showSvg();
     }
   };
 
@@ -128,7 +151,9 @@ export function createHud(deps: HudDeps): HudController {
     if (dom.dockBaseLevelSubEl) {
       dom.dockBaseLevelSubEl.textContent = `Nível ${lvl} de 9`;
     }
-    dom.tabShopBaseEl.textContent = `🏢 Sede (Nv. ${lvl}/9)`;
+    if (dom.tabShopBaseEl) {
+      dom.tabShopBaseEl.textContent = `🏢 Sede (Nv. ${lvl}/9)`;
+    }
   };
 
   const refreshSkillPointsHud = (): void => {
@@ -170,6 +195,125 @@ export function createHud(deps: HudDeps): HudController {
     dom.tabContractsOffersEl.textContent = `📥 Ofertas (${offersCount})`;
     dom.tabContractsWarehouseEl.textContent = `📦 Armazém da Sede (${wh.used}/${wh.capacity})`;
     dom.contractsWarehousePillEl.textContent = `📦 Armazém: ${wh.used}/${wh.capacity}`;
+  };
+
+  let lastEmployeesBarKey = '';
+
+  const formatShortEmployeeName = (fullName: string): string => {
+    const parts = fullName.trim().split(/\s+/);
+    if (parts.length <= 1) return fullName;
+    return `${parts[0]} ${parts[1][0]}.`;
+  };
+
+  const refreshEmployeesBar = (): void => {
+    refreshItemsBar();
+    if (!dom.hudEmployeesListEl) return;
+    const hired = world.driverSystem.getHiredDrivers();
+    const key = `${state.followedDriverId ?? ''}|${hired.map((d) => `${d.id}:${d.status}`).join(',')}`;
+    if (key === lastEmployeesBarKey) return;
+    lastEmployeesBarKey = key;
+
+    if (dom.hudEmployeesCountEl) {
+      dom.hudEmployeesCountEl.textContent = String(hired.length);
+    }
+    dom.hudEmployeesListEl.innerHTML = '';
+
+    if (hired.length === 0) {
+      dom.hudEmployeesListEl.innerHTML = '<div class="hud-emp-empty">Nenhum motorista contratado</div>';
+      return;
+    }
+
+    for (const drv of hired) {
+      const isFollowing = state.followedDriverId === drv.id;
+      const row = document.createElement('div');
+      row.className = `hud-emp-row${isFollowing ? ' following' : ''}`;
+      const shortName = formatShortEmployeeName(drv.name);
+      row.innerHTML = `
+        <span class="hud-emp-name" title="${drv.name}">${shortName}</span>
+        <button type="button" class="hud-emp-cam-btn${isFollowing ? ' active' : ''}" title="${isFollowing ? 'Voltar câmera para sua van' : `Ver câmera de ${drv.name}`}">📷</button>
+      `;
+      row.querySelector('button')!.addEventListener('click', () => {
+        if (state.followedDriverId === drv.id) {
+          state.followedDriverId = null;
+          setCameraMode('chase');
+        } else {
+          state.followedDriverId = drv.id;
+          setCameraMode('chase');
+        }
+        lastEmployeesBarKey = '';
+        refreshEmployeesBar();
+      });
+      dom.hudEmployeesListEl.appendChild(row);
+    }
+  };
+
+  let lastItemsBarKey = '';
+  const refreshItemsBar = (): void => {
+    if (!dom.hudItemsListEl) return;
+    const inv = state.activeProfile?.specialItems ?? {};
+    const totalOwned = SPECIAL_ITEMS_LIST.reduce((acc, it) => acc + (inv[it.itemId] ?? 0), 0);
+    const boostSec = Math.ceil(state.activeBoostTimeLeftSec);
+    const key = `${totalOwned}|${state.activeBoostItemId ?? ''}:${boostSec}|${SPECIAL_ITEMS_LIST.map((i) => inv[i.itemId] ?? 0).join(',')}`;
+    if (key === lastItemsBarKey) return;
+    lastItemsBarKey = key;
+
+    if (dom.hudItemsCountEl) {
+      dom.hudItemsCountEl.textContent = String(totalOwned);
+    }
+    if (dom.hudItemsBoostEl) {
+      if (state.activeBoostTimeLeftSec > 0 && state.activeBoostLabel) {
+        dom.hudItemsBoostEl.textContent = `🚀 ${state.activeBoostLabel} (${state.activeBoostMult}x) • ${boostSec}s`;
+        dom.hudItemsBoostEl.classList.remove('hidden');
+      } else {
+        dom.hudItemsBoostEl.classList.add('hidden');
+      }
+    }
+
+    dom.hudItemsListEl.innerHTML = '';
+    const ownedItems = SPECIAL_ITEMS_LIST.filter((it) => (inv[it.itemId] ?? 0) > 0);
+    if (ownedItems.length === 0) {
+      dom.hudItemsListEl.innerHTML =
+        '<div class="hud-emp-empty">Faça missões especiais p/ ganhar itens</div>';
+      return;
+    }
+
+    for (const item of ownedItems) {
+      const qty = inv[item.itemId] ?? 0;
+      const row = document.createElement('div');
+      row.className = 'hud-emp-row';
+      const iconHtml = item.imageUrl
+        ? `<img src="${item.imageUrl}" alt="${item.itemLabel}" style="width:18px;height:18px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:4px;" />`
+        : `${item.itemIcon} `;
+      row.innerHTML = `
+        <span class="hud-emp-name" title="${item.itemLabel} — ${item.speedMult}x por ${item.durationSec}s" style="display:flex;align-items:center;gap:2px;">
+          ${iconHtml}<span>${item.itemLabel} <b>(${qty})</b></span>
+        </span>
+        <button type="button" class="hud-emp-cam-btn" title="Usar ${item.itemLabel} (${item.speedMult}x por ${item.durationSec}s)" style="width:auto;padding:2px 7px;font-size:10.5px;font-weight:800;">${item.speedMult}x</button>
+      `;
+      row.querySelector('button')!.addEventListener('click', () => {
+        if (!state.activeProfile) return;
+        const curQty = state.activeProfile.specialItems?.[item.itemId] ?? 0;
+        if (curQty <= 0) return;
+        const nextItems = { ...(state.activeProfile.specialItems ?? {}), [item.itemId]: curQty - 1 };
+        state.activeProfile = {
+          ...state.activeProfile,
+          specialItems: nextItems,
+          savedAt: new Date().toISOString(),
+        };
+        deps.saveCompanyProfile(state.activeProfile);
+        state.activeBoostItemId = item.itemId;
+        state.activeBoostLabel = item.itemLabel;
+        state.activeBoostMult = item.speedMult;
+        state.activeBoostTimeLeftSec = item.durationSec;
+        lastItemsBarKey = '';
+        refreshItemsBar();
+        showLevelUpToast(
+          `🚀 ${item.itemLabel} Ativado! (${item.speedMult}x)`,
+          `Velocidade do jogo multiplicada por ${item.speedMult}x durante ${item.durationSec} segundos!`,
+        );
+      });
+      dom.hudItemsListEl.appendChild(row);
+    }
   };
 
   const refreshScheduledTaskUi = (): void => {
@@ -256,8 +400,12 @@ export function createHud(deps: HudDeps): HudController {
           ? 'Na Sede — carregue a van'
           : 'Chegou ao destino!';
 
+    const wasWaitingAtBase = state.isWaitingLoadAtBase;
     if (snap.state === 'waiting_load_at_base') {
       state.isWaitingLoadAtBase = true;
+      if (!wasWaitingAtBase) {
+        deps.syncOwnedFleetMeshes();
+      }
       const vehicle = world.deliverySystem?.getActiveVehicle();
       const loadLabel =
         vehicle?.category === 'carreta'
@@ -426,10 +574,15 @@ export function createHud(deps: HudDeps): HudController {
     });
   }
 
-  for (const btn of dom.camButtons) {
+    for (const btn of dom.camButtons) {
     btn.addEventListener('click', () => {
       const mode = btn.dataset.cam as CameraMode;
-      if (mode) setCameraMode(mode);
+      if (mode) {
+        state.followedDriverId = null;
+        setCameraMode(mode);
+        lastEmployeesBarKey = '';
+        refreshEmployeesBar();
+      }
     });
   }
 
@@ -508,6 +661,8 @@ export function createHud(deps: HudDeps): HudController {
     refreshContractsAndLevelHud,
     refreshSkillPointsHud,
     refreshScheduledTaskUi,
+    refreshEmployeesBar,
+    refreshItemsBar,
     showLevelUpToast,
     updateDeliveryUi,
     clearTimers,

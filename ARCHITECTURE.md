@@ -17,8 +17,9 @@ Jogo web 3D de gestão logística ambientado em **La Albuera (Badajoz, Espanha)*
 - [src/gameLoop.ts](file:///d:/Company%20manager/src/gameLoop.ts) — `startGameLoop()`: loop `requestAnimationFrame` (física/simulação, contratos, motoristas autônomos, modo DEV Auto-Play, ciclo dia/noite, LOD por distância da câmera, render Three.js, pins GPS 2D do jogador e motoristas, FPS e bússola).
 
 ### Interfaces de Usuário (`src/ui/`)
-- [src/ui/hud.ts](file:///d:/Company%20manager/src/ui/hud.ts) — HUD em jogo, troca de câmeras (`overview`/`chase`/`interior`), velocidade `1x–50x`, atalhos de teclado (`M`, `T`, `L`, `G`, `1–3`, `C`, `Esc`), toasts de nível e cards de carregamento/entrega.
-- [src/ui/mainMenu.ts](file:///d:/Company%20manager/src/ui/mainMenu.ts) — Menu Principal 3D, gerenciamento dos 3 slots de save, criação de transportadora (nome + cor da frota) e configurações.
+- [src/ui/hud.ts](file:///d:/Company%20manager/src/ui/hud.ts) — HUD em jogo, troca de câmeras (`overview`/`chase`/`interior`), barra rolável de **Funcionários** no topo direito com câmera individual, velocidade `1x–50x`, atalhos de teclado (`M`, `T`, `L`, `H`, `G`, `1–3`, `C`, `Esc`), toasts de nível e cards de carregamento/entrega.
+- [src/ui/mainMenu.ts](file:///d:/Company%20manager/src/ui/mainMenu.ts) — Menu Principal 3D, gerenciamento dos 3 slots de save, criação de transportadora (nome + cor da frota), configurações (grade, volume da música, rever tutorial), atalho para o Índice de Cargas e botão **Sair do Jogo**.
+- [src/ui/cargoGuideModal.ts](file:///d:/Company%20manager/src/ui/cargoGuideModal.ts) — Modal **Índice de Cargas & Logística** acessível no Menu Principal listando todas as 27 cargas, locais de entrega, implemento, CNH mínima e caminhões compatíveis.
 - [src/ui/shopModal.ts](file:///d:/Company%20manager/src/ui/shopModal.ts) — Concessionária (compra de múltiplas unidades do mesmo modelo), frota própria e painel de evolução da Sede (Nv. 1–9).
 - [src/ui/cargoModal.ts](file:///d:/Company%20manager/src/ui/cargoModal.ts) — Carregamento da doca da Sede vinculado exclusivamente aos contratos aceitos no Armazém + `launchContractTrip()`.
 - [src/ui/contractsModal.ts](file:///d:/Company%20manager/src/ui/contractsModal.ts) — Central de Contratos (Ofertas com flutuação de preço, Armazém da Sede) e diálogo de visita presencial ao Supermercado do Legit.
@@ -26,14 +27,15 @@ Jogo web 3D de gestão logística ambientado em **La Albuera (Badajoz, Espanha)*
 - [src/ui/garageModals.ts](file:///d:/Company%20manager/src/ui/garageModals.ts) — Modal **Gerenciamento de Garagens** em 2 colunas (lista numerada, vagas com fotos/motoristas, upgrades inline) e escolha de garagem na compra.
 - [src/ui/baseUpgradeModal.ts](file:///d:/Company%20manager/src/ui/baseUpgradeModal.ts) — Modal dedicado **Evolução da Sede (Nv. 1–9)** no mesmo padrão visual em 2 colunas.
 - [src/ui/contactsModal.ts](file:///d:/Company%20manager/src/ui/contactsModal.ts) — Modal dedicado **Contatos** (acessado via **Empresa → Contatos**) no mesmo padrão em 2 colunas para gerenciar parceiros e agendar visitas presenciais.
-- [src/ui/skillTreeModal.ts](file:///d:/Company%20manager/src/ui/skillTreeModal.ts) — Modal modular **Árvore de Habilidades** (acessado via **Empresa → Habilidades** ou tecla `H`), com 1 ponto por nível, bônus de +0,5% em dinheiro/XP (jogador e funcionários), base reservada para talentos futuros e linha extensa com os 27 tipos de carga do jogo.
+- [src/ui/skillTreeModal.ts](file:///d:/Company%20manager/src/ui/skillTreeModal.ts) — Modal modular **Árvore de Habilidades** (acessado via **Empresa → Habilidades** ou tecla `H`), com visual vertical em medalhões (fundo Nano Banana), 1 ponto por nível, bônus de +0,5% em dinheiro/XP, **Habilitação CNH do jogador (`B` → `C` → `C+E`)** e linha extensa com os 27 tipos de carga do jogo (exigindo veículo compatível).
 - [src/ui/driversModal.ts](file:///d:/Company%20manager/src/ui/driversModal.ts) — Agência de Motoristas em 3 passos (Recrutar → Garagem → Veículo) + aba Minha Equipe.
 
 ### Mundo 3D e Simulação (`src/world/`)
 - [src/world/mapLoader.ts](file:///d:/Company%20manager/src/world/mapLoader.ts) — Carrega `/maps/manifest.json` e regiões e instancia todos os sistemas 3D.
 - [src/world/DeliverySystem.ts](file:///d:/Company%20manager/src/world/DeliverySystem.ts) — Navegação A* do veículo ativo, paradas múltiplas, faróis noturnos, frota estacionada na Sede e LOD de empresas/fazendas.
 - [src/world/ContractSystem.ts](file:///d:/Company%20manager/src/world/ContractSystem.ts) + [src/world/ContractConfig.ts](file:///d:/Company%20manager/src/world/ContractConfig.ts) — Contratos dinâmicos, níveis infinitos/XP, missões especiais (10–15 min) e bônus de 5% XP.
-- [src/world/DriverSystem.ts](file:///d:/Company%20manager/src/world/DriverSystem.ts) — Motoristas contratados dirigindo vans 3D pelas ruas A* com comissão deduzida automaticamente e pins GPS azuis.
+- [src/world/DriverSystem.ts](file:///d:/Company%20manager/src/world/DriverSystem.ts) — Motoristas contratados dirigindo vans 3D pelas ruas A* com CNH (`B`, `C`, `C+E`), comissão + salário crescente por nível, XP/habilidades próprias, troca de veículo e pins GPS azuis.
+- [src/world/OfflineProgress.ts](file:///d:/Company%20manager/src/world/OfflineProgress.ts) — Módulo isolado de progresso offline: calcula entregas concluídas pelos motoristas no tempo decorrido enquanto o jogo esteve fechado.
 - [src/world/GarageSystem.ts](file:///d:/Company%20manager/src/world/GarageSystem.ts) — 5 garagens compráveis em La Albuera com pátio 3D, placa e veículos estacionados nas vagas.
 - [src/world/buildings/](file:///d:/Company%20manager/src/world/buildings/shared.ts) (`shared.ts`, `houseAndMarketModels.ts`, `farmModels.ts`, `companyModels.ts`, `baseHqModel.ts`, re-exportados em [DetailedBuildingModels.ts](file:///d:/Company%20manager/src/world/DetailedBuildingModels.ts)) — Modelos 3D detalhados de Sede, empresas, supermercados, casas e fazendas.
 - [src/world/DeliveryLocationsConfig.ts](file:///d:/Company%20manager/src/world/DeliveryLocationsConfig.ts) — Catálogo dos 49 pontos de entrega (8 casas, 36 empresas, 5 fazendas) + Sede.
@@ -51,4 +53,4 @@ Jogo web 3D de gestão logística ambientado em **La Albuera (Badajoz, Espanha)*
 
 ## 2. Fluxo de Dados e Build
 - **Fluxo**: `DOM/Eventos (src/ui/*)` → atualiza `AppState` e sistemas em `src/world/*` → `gameSession.saveCompanyProfile()` persiste no slot ativo → `gameLoop.ts` atualiza simulação, LOD, cena 3D e HUD.
-- **Comandos**: `npm run dev` (porta `5173`), `npm run build` (`tsc --noEmit && vite build` com chunk separado `vendor-three`), `npm test` (`node scripts/test-buildings.ts` — valida posicionamento, A*, catálogos e progressão da Sede).
+- **Comandos**: `npm run dev` (porta `5173`), `npm run build` (`tsc --noEmit && vite build` com chunk separado `vendor-three`), `npm run build:exe` (empacota o `.exe` portátil Windows via [electron/main.cjs](file:///d:/Company%20manager/electron/main.cjs) + `electron-builder` em `release/`), `npm test` (`node scripts/test-buildings.ts` — valida posicionamento, A*, catálogos e progressão da Sede).

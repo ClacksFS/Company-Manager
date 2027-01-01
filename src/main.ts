@@ -5,6 +5,7 @@ import { createGameSession } from './gameSession';
 import { createSceneContext } from './scene';
 import { createAppState } from './state';
 import { createBaseUpgradeModal } from './ui/baseUpgradeModal';
+import { createCargoGuideModal } from './ui/cargoGuideModal';
 import { createCargoModal } from './ui/cargoModal';
 import { createContactsModal } from './ui/contactsModal';
 import { createContractsModal } from './ui/contractsModal';
@@ -16,7 +17,9 @@ import { createMainMenu } from './ui/mainMenu';
 import { createShopModal } from './ui/shopModal';
 import { createSkillTreeModal } from './ui/skillTreeModal';
 import { createMusicPlayer } from './utils/musicPlayer';
+import { SPECIAL_UNLOCK_REQUIRED_COUNT } from './world/ContractSystem';
 import type { DeliveryLocation, DeliverySnapshot } from './world/DeliverySystem';
+import { createDevCoordinateGrid } from './world/DevCoordinateGrid';
 import { loadWorld } from './world/mapLoader';
 import { TutorialManager } from './world/TutorialManager';
 
@@ -59,6 +62,8 @@ async function bootstrap(): Promise<void> {
     world,
     tutorial,
     persistActiveProfile: (money, deliveries) => session.persistActiveProfile(money, deliveries),
+    saveCompanyProfile: (profile) => session.saveCompanyProfile(profile),
+    syncOwnedFleetMeshes: () => session.syncOwnedFleetMeshes(),
     returnToMainMenu: () => session.returnToMainMenu(),
     openShopModal: (tab) => shopModal.open(tab),
     closeShopModal: () => shopModal.close(),
@@ -68,7 +73,7 @@ async function bootstrap(): Promise<void> {
     closeFleetMapModal: () => fleetMapModal.close(),
     openDriversModal: () => driversModal.open('recruit'),
     openGarageUpgradeModal: () => garageModals.openGarageUpgradeModal(),
-    openBaseUpgradeModal: () => baseUpgradeModal.open(),
+    openBaseUpgradeModal: () => garageModals.openGarageUpgradeModal('base-hq'),
     closeBaseUpgradeModal: () => baseUpgradeModal.close(),
     openContactsModal: () => contactsModal.open(),
     closeContactsModal: () => contactsModal.close(),
@@ -103,9 +108,11 @@ async function bootstrap(): Promise<void> {
     setSimSpeed: hud.setSimSpeed,
     refreshContinueButton: () => mainMenu.refreshContinueButton(),
     refreshContractsAndLevelHud: hud.refreshContractsAndLevelHud,
+    refreshEmployeesBar: hud.refreshEmployeesBar,
     refreshVehicleSubtitle: hud.refreshVehicleSubtitle,
     refreshBaseLevelUi: hud.refreshBaseLevelUi,
     syncBaseLoadCardVisibility: hud.syncBaseLoadCardVisibility,
+    showLevelUpToast: hud.showLevelUpToast,
     openShopModal: () => shopModal.open(),
     clearUiTimersAndPins: () => {
       hud.clearTimers();
@@ -120,12 +127,15 @@ async function bootstrap(): Promise<void> {
     if (state.activeProfile) session.saveCompanyProfile(state.activeProfile);
   };
 
+  const cargoGuideModal = createCargoGuideModal({ dom });
+
   const mainMenu = createMainMenu({
     dom,
     state,
     world,
     tutorial,
     musicPlayer,
+    openCargoGuideModal: cargoGuideModal.open,
     enterGameWithProfile: session.enterGameWithProfile,
   });
 
@@ -135,6 +145,7 @@ async function bootstrap(): Promise<void> {
     world,
     tutorial,
     syncBaseLoadCardVisibility: hud.syncBaseLoadCardVisibility,
+    syncOwnedFleetMeshes: session.syncOwnedFleetMeshes,
     refreshContractsAndLevelHud: hud.refreshContractsAndLevelHud,
     setCameraMode: hud.setCameraMode,
     openContractsOffers: () => contractsModal.open('offers'),
@@ -241,7 +252,10 @@ async function bootstrap(): Promise<void> {
     state,
     world,
     saveCompanyProfile: session.saveCompanyProfile,
-    refreshContinueButton: mainMenu.refreshContinueButton,
+    refreshContinueButton: () => {
+      mainMenu.refreshContinueButton();
+      hud.refreshEmployeesBar();
+    },
     showLevelUpToast: hud.showLevelUpToast,
     syncBaseLoadCardVisibility: hud.syncBaseLoadCardVisibility,
     openFleetMapModal: fleetMapModal.open,
@@ -258,14 +272,100 @@ async function bootstrap(): Promise<void> {
       world.deliverySystem.addMoney(result.rewardBonusEur);
     }
     if (state.activeProfile) {
+      const prevLegitCount = state.activeProfile.legitSpecialCompleted ?? 0;
+      const prevMuzekaCount = state.activeProfile.muzekaSpecialCompleted ?? 0;
+      const prevRubensCount = state.activeProfile.rubensSpecialCompleted ?? 0;
+      const nextLegitCount =
+        result.completedSpecialLocationId === 'comp-super-1' ? prevLegitCount + 1 : prevLegitCount;
+      const nextMuzekaCount =
+        result.completedSpecialLocationId === 'comp-padaria-muzeka'
+          ? prevMuzekaCount + 1
+          : prevMuzekaCount;
+      const nextRubensCount =
+        result.completedSpecialLocationId === 'farm-rubens' ? prevRubensCount + 1 : prevRubensCount;
+
+      const nextSpecialItems = { ...(state.activeProfile.specialItems ?? {}) };
+      if (result.bonusItemReward) {
+        const { itemId, quantity } = result.bonusItemReward;
+        nextSpecialItems[itemId] = (nextSpecialItems[itemId] ?? 0) + quantity;
+      }
+
+      const newCompanyLvl = world.contractSystem.getCompanyLevel();
+      const shouldShowLegitIntro = newCompanyLvl >= 3 && !state.activeProfile.legitIntroShown;
+
       state.activeProfile = {
         ...state.activeProfile,
-        companyLevel: world.contractSystem.getCompanyLevel(),
+        companyLevel: newCompanyLvl,
         xp: world.contractSystem.getXp(),
         money: world.deliverySystem.getMoney(),
+        legitSpecialCompleted: nextLegitCount,
+        muzekaSpecialCompleted: nextMuzekaCount,
+        rubensSpecialCompleted: nextRubensCount,
+        specialItems: nextSpecialItems,
+        legitIntroShown: shouldShowLegitIntro ? true : state.activeProfile.legitIntroShown,
         savedAt: new Date().toISOString(),
       };
       session.saveCompanyProfile(state.activeProfile);
+      hud.refreshItemsBar();
+
+      if (shouldShowLegitIntro && dom.charDialogModalEl) {
+        if (dom.charDialogNameEl) {
+          dom.charDialogNameEl.textContent = 'Legit — Dono do Supermercado do Legit';
+        }
+        const avatarImg = dom.charDialogModalEl.querySelector<HTMLImageElement>('img');
+        if (avatarImg) avatarImg.src = '/characters/legit.png';
+        if (dom.charDialogTextEl) {
+          dom.charDialogTextEl.textContent =
+            '“Oi! Fiquei sabendo que você trabalha com entregas em La Albuera e está crescendo rápido. Eu sou o Legit, dono do Supermercado do Legit, e preciso da sua ajuda com remessas especiais! Passe aqui pela aba Contatos — pago bem acima do normal e ainda libero Energéticos para acelerar sua operação!”';
+        }
+        dom.charDialogOfferBoxEl?.classList.add('hidden');
+        dom.btnCharAccept?.classList.add('hidden');
+        dom.charDialogModalEl.classList.remove('hidden');
+      }
+
+      if (result.bonusItemReward) {
+        const { itemIcon, itemLabel, quantity, itemId } = result.bonusItemReward;
+        const totalOwned = nextSpecialItems[itemId] ?? quantity;
+        hud.showLevelUpToast(
+          `🎁 Recompensa Extra: +${quantity}× ${itemIcon} ${itemLabel}!`,
+          `Você recebeu ${quantity} ${itemLabel}${quantity > 1 ? 's' : ''} pela missão especial (total no estoque: ${totalOwned}).`,
+        );
+      }
+      const req = SPECIAL_UNLOCK_REQUIRED_COUNT;
+      if (prevLegitCount < req && nextLegitCount >= req) {
+        hud.showLevelUpToast(
+          '🥖 Novo Contato Liberado: Padaria do Muzeka!',
+          `Você completou ${req} contratos especiais do Legit! Agora pode visitar a Padaria do Muzeka em Contatos.`,
+        );
+      } else if (nextLegitCount > prevLegitCount && nextLegitCount < req) {
+        hud.showLevelUpToast(
+          `🛒 Progresso Legit (${nextLegitCount}/${req})`,
+          `Faltam ${req - nextLegitCount} contratos especiais do Legit para liberar a Padaria do Muzeka!`,
+        );
+      } else if (prevMuzekaCount < req && nextMuzekaCount >= req) {
+        hud.showLevelUpToast(
+          '🚜 Novo Contato Liberado: Fazenda do Rubens (M10)!',
+          'Missão de apresentação disponível: visite a Fazenda do Rubens em Contatos para buscar um carregamento de trigo!',
+        );
+      } else if (nextMuzekaCount > prevMuzekaCount && nextMuzekaCount < req) {
+        hud.showLevelUpToast(
+          `🥖 Progresso Padaria do Muzeka (${nextMuzekaCount}/${req})`,
+          `Faltam ${req - nextMuzekaCount} contratos especiais da Padaria para liberar a Fazenda do Rubens!`,
+        );
+      } else if (prevRubensCount < req && nextRubensCount >= req) {
+        hud.showLevelUpToast(
+          '🌿 Novo Contato Liberado: Viveiro Ribeira Verde dos SETS (P14)!',
+          'Missão de apresentação disponível: o Rubens precisa de paisagismo — visite o Viveiro dos SETS para buscar mudas frutíferas!',
+        );
+      } else if (nextRubensCount > prevRubensCount && nextRubensCount < req) {
+        hud.showLevelUpToast(
+          `🚜 Progresso Fazenda do Rubens (${nextRubensCount}/${req})`,
+          `Faltam ${req - nextRubensCount} contratos especiais do Rubens para liberar o Viveiro dos SETS!`,
+        );
+      }
+      if (dom.contactsModalEl && !dom.contactsModalEl.classList.contains('hidden')) {
+        contactsModal.render();
+      }
     }
     hud.refreshContractsAndLevelHud();
     if (!dom.contractsModalEl.classList.contains('hidden')) {
@@ -289,6 +389,14 @@ async function bootstrap(): Promise<void> {
   mainMenu.refreshContinueButton();
   hud.setCameraMode('menu');
 
+  // DEV Cartesian Coordinate Grid (A1–L12) overlay toggled from DEV toolbar
+  const devCoordGrid = createDevCoordinateGrid();
+  sceneCtx.scene.add(devCoordGrid);
+  dom.btnDevGrid?.addEventListener('click', () => {
+    devCoordGrid.visible = !devCoordGrid.visible;
+    dom.btnDevGrid?.classList.toggle('active', devCoordGrid.visible);
+  });
+
   const loop = startGameLoop({
     dom,
     state,
@@ -298,8 +406,13 @@ async function bootstrap(): Promise<void> {
     saveCompanyProfile: session.saveCompanyProfile,
     showLevelUpToast: hud.showLevelUpToast,
     refreshContractsAndLevelHud: hud.refreshContractsAndLevelHud,
+    refreshEmployeesBar: hud.refreshEmployeesBar,
+    refreshItemsBar: hud.refreshItemsBar,
     renderContractsModal: contractsModal.render,
+    renderCargoModal: cargoModal.render,
     renderDriversModal: driversModal.render,
+    renderShopModal: shopModal.render,
+    syncOwnedFleetMeshes: session.syncOwnedFleetMeshes,
     updateFleetMapLiveMarkers: fleetMapModal.updateLiveMarkers,
     launchContractTrip: cargoModal.launchContractTrip,
   });

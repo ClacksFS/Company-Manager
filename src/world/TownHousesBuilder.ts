@@ -381,29 +381,81 @@ export function createStreetTreesMesh(
   };
 }
 
+function distPointToSeg(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lenSq = dx * dx + dz * dz;
+  if (lenSq < 1e-6) return Math.hypot(px - ax, pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+}
+
 /**
- * Adds lightweight wooden neighborhood fences (2 GPU InstancedMeshes total!) between nearby houses
- * that don't cross any road or waterway, hidden above 320m altitude to keep FPS high.
+ * Adds lightweight Andalusian garden walls (muros) and wooden neighborhood fences
+ * (4 GPU InstancedMeshes total!) preserving all house-to-house connectors and filling
+ * empty urban block edges across La Albuera without ever overlapping existing structures.
  */
 export function createNeighborhoodFencesMesh(
   region: RegionMapData,
   houseFootprints: PlacedBuildingFootprint[],
+  allBuildings: PlacedBuildingFootprint[] = houseFootprints,
 ): StreetTreesHandle {
   const group = new THREE.Group();
   group.name = 'NeighborhoodFences';
 
   const postTransforms: Array<{ x: number; z: number; rotY: number }> = [];
   const railTransforms: Array<{ x: number; z: number; rotY: number; len: number }> = [];
+  const wallTransforms: Array<{ x: number; z: number; rotY: number; len: number }> = [];
+  const placedSegments: Array<{ ax: number; az: number; bx: number; bz: number }> = [];
   const usedPairs = new Set<string>();
 
+  const pushFenceOrWall = (
+    startX: number,
+    startZ: number,
+    ux: number,
+    uz: number,
+    span: number,
+    isGardenWall: boolean,
+  ): void => {
+    const endX = startX + ux * span;
+    const endZ = startZ + uz * span;
+    placedSegments.push({ ax: startX, az: startZ, bx: endX, bz: endZ });
+
+    const midX = startX + ux * (span * 0.5);
+    const midZ = startZ + uz * (span * 0.5);
+    const rotY = Math.atan2(ux, uz);
+    if (isGardenWall) {
+      wallTransforms.push({ x: midX, z: midZ, rotY, len: span });
+    } else {
+      const postCount = Math.max(2, Math.floor(span / 2.6) + 1);
+      for (let p = 0; p < postCount; p++) {
+        const t = p / (postCount - 1);
+        postTransforms.push({
+          x: startX + ux * (span * t),
+          z: startZ + uz * (span * t),
+          rotY,
+        });
+      }
+      railTransforms.push({ x: midX, z: midZ, rotY, len: span });
+    }
+  };
+
+  // 1. Preserve ALL existing house-to-house walls & fences exactly where they are
   for (let i = 0; i < houseFootprints.length; i++) {
     const a = houseFootprints[i];
-    // Connect up to 3 nearby neighboring houses within 13m..46m for richer residential fencing
+    // Connect up to 4 nearby neighboring houses within 12m..58m for richer residential fencing & walls
     const neighbors: Array<{ idx: number; dist: number }> = [];
     for (let j = i + 1; j < houseFootprints.length; j++) {
       const b = houseFootprints[j];
       const d = Math.hypot(b.x - a.x, b.z - a.z);
-      if (d >= 13 && d <= 46) {
+      if (d >= 12 && d <= 58) {
         neighbors.push({ idx: j, dist: d });
       }
     }
@@ -411,7 +463,7 @@ export function createNeighborhoodFencesMesh(
 
     let connected = 0;
     for (const nb of neighbors) {
-      if (connected >= 3) break;
+      if (connected >= 4) break;
       const key = `${i}-${nb.idx}`;
       if (usedPairs.has(key)) continue;
 
@@ -426,7 +478,7 @@ export function createNeighborhoodFencesMesh(
       const startX = a.x + ux * 5.4;
       const startZ = a.z + uz * 5.4;
       const span = dist - 10.8;
-      if (span < 3.0) continue;
+      if (span < 2.8) continue;
 
       // Ensure 25%, 50%, and 75% sample points stay clear of roads and waterways
       let clear = true;
@@ -442,24 +494,105 @@ export function createNeighborhoodFencesMesh(
 
       usedPairs.add(key);
       connected += 1;
+      pushFenceOrWall(startX, startZ, ux, uz, span, (i + nb.idx) % 2 === 0);
+    }
+  }
 
-      const midX = startX + ux * (span * 0.5);
-      const midZ = startZ + uz * (span * 0.5);
-      const rotY = Math.atan2(ux, uz);
-      const postCount = Math.max(2, Math.floor(span / 2.6) + 1);
-      for (let p = 0; p < postCount; p++) {
-        const t = p / (postCount - 1);
-        postTransforms.push({
-          x: startX + ux * (span * t),
-          z: startZ + uz * (span * t),
-          rotY,
-        });
+  // 2. Fill empty urban block edges along streets across La Albuera (never overlapping buildings or existing fences!)
+  let blockPatternSeq = 0;
+  for (const road of region.roads) {
+    if (
+      road.highway === 'primary' ||
+      road.highway === 'trunk' ||
+      road.highway === 'motorway' ||
+      road.highway === 'primary_link' ||
+      road.highway === 'trunk_link'
+    ) {
+      continue;
+    }
+    const pts = road.points;
+    const roadHalfW = road.highway === 'secondary' || road.highway === 'tertiary' ? 4.0 : 3.0;
+    const edgeOffset = roadHalfW + 5.2;
+
+    for (let i = 0; i < pts.length - 1; i++) {
+      const ax = pts[i][0];
+      const az = pts[i][1];
+      const bx = pts[i + 1][0];
+      const bz = pts[i + 1][1];
+      const mx = (ax + bx) * 0.5;
+      const mz = (az + bz) * 0.5;
+
+      // Stay within La Albuera urban neighborhood extent
+      if (Math.hypot(mx, mz) > 430) continue;
+
+      const dx = bx - ax;
+      const dz = bz - az;
+      const segLen = Math.hypot(dx, dz);
+      if (segLen < 12) continue;
+
+      const ux = dx / segLen;
+      const uz = dz / segLen;
+      const nx = -uz;
+      const nz = ux;
+
+      // Trim 2.4m at intersections so block corners stay clean
+      const usableLen = segLen - 4.8;
+      if (usableLen < 6.5) continue;
+
+      const chunks = Math.max(1, Math.round(usableLen / 20));
+      const chunkLen = usableLen / chunks;
+
+      for (const side of [1, -1]) {
+        for (let c = 0; c < chunks; c++) {
+          const distStart = 2.4 + c * chunkLen + 0.9;
+          const span = chunkLen - 1.8;
+          if (span < 5.5) continue;
+
+          const startX = ax + ux * distStart + nx * edgeOffset * side;
+          const startZ = az + uz * distStart + nz * edgeOffset * side;
+
+          let blocked = false;
+          for (const frac of [0, 0.25, 0.5, 0.75, 1]) {
+            const sx = startX + ux * (span * frac);
+            const sz = startZ + uz * (span * frac);
+
+            // Must stay clear of all roads & waterways
+            if (measureRoadAndWaterClearance(region, sx, sz, 0.9).minClearance < 1.8) {
+              blocked = true;
+              break;
+            }
+            // Must stay clear of ALL buildings (houses, shops, HQ, garages)
+            for (const b of allBuildings) {
+              if (Math.hypot(sx - b.x, sz - b.z) < b.radius + 2.0) {
+                blocked = true;
+                break;
+              }
+            }
+            if (blocked) break;
+
+            // Must NEVER overlap or stack on top of any already-placed wall or fence
+            for (const seg of placedSegments) {
+              if (distPointToSeg(sx, sz, seg.ax, seg.az, seg.bx, seg.bz) < 3.4) {
+                blocked = true;
+                break;
+              }
+            }
+            if (blocked) break;
+          }
+
+          if (blocked) continue;
+
+          pushFenceOrWall(startX, startZ, ux, uz, span, blockPatternSeq % 2 === 0);
+          blockPatternSeq += 1;
+        }
       }
-      railTransforms.push({ x: midX, z: midZ, rotY, len: span });
     }
   }
 
   const woodMat = new THREE.MeshLambertMaterial({ color: 0x8b6239 });
+  const wallMat = new THREE.MeshLambertMaterial({ color: 0xe7dfd1 });
+  const wallCapMat = new THREE.MeshLambertMaterial({ color: 0xb95c3c });
+
   const postInst = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.14, 0.92, 0.14),
     woodMat,
@@ -469,6 +602,16 @@ export function createNeighborhoodFencesMesh(
     new THREE.BoxGeometry(0.08, 0.11, 1),
     woodMat,
     Math.max(1, railTransforms.length * 2),
+  );
+  const wallInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.32, 1.15, 1),
+    wallMat,
+    Math.max(1, wallTransforms.length),
+  );
+  const wallCapInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.4, 0.12, 1),
+    wallCapMat,
+    Math.max(1, wallTransforms.length),
   );
 
   const dummy = new THREE.Object3D();
@@ -491,11 +634,27 @@ export function createNeighborhoodFencesMesh(
     }
   }
 
+  wallTransforms.forEach((w, i) => {
+    dummy.position.set(w.x, 0.58, w.z);
+    dummy.rotation.set(0, w.rotY, 0);
+    dummy.scale.set(1, 1, w.len);
+    dummy.updateMatrix();
+    wallInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(w.x, 1.2, w.z);
+    dummy.updateMatrix();
+    wallCapInst.setMatrixAt(i, dummy.matrix);
+  });
+
   postInst.count = postTransforms.length;
   railInst.count = railIdx;
+  wallInst.count = wallTransforms.length;
+  wallCapInst.count = wallTransforms.length;
   postInst.instanceMatrix.needsUpdate = true;
   railInst.instanceMatrix.needsUpdate = true;
-  group.add(postInst, railInst);
+  wallInst.instanceMatrix.needsUpdate = true;
+  wallCapInst.instanceMatrix.needsUpdate = true;
+  group.add(postInst, railInst, wallInst, wallCapInst);
 
   return {
     group,

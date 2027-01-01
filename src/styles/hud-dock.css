@@ -19,6 +19,46 @@
   border-radius: 14px;
 }
 
+.company-emblem {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 19px;
+  background: rgba(245, 158, 11, 0.2);
+  border: 1.5px solid rgba(245, 158, 11, 0.55);
+  flex-shrink: 0;
+}
+
+.hud-veh-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.hud-veh-mini-img {
+  width: 30px;
+  height: 18px;
+  object-fit: contain;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.hud-veh-mini-svg {
+  width: 28px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.hud-veh-mini-svg svg {
+  width: 100%;
+  height: 100%;
+}
+
 .route-pill {
   border-color: rgba(245, 158, 11, 0.34);
   border-radius: 10px;
@@ -53,13 +93,30 @@
   gap: 4px;
 }
 
-/* Center load/delivery prompt card vertically in the middle of the screen, well clear of the bottom dock & popovers */
-.delivery-card {
+/* Both "Carregar Van" (#base-load-card) and "Bater na porta" (#delivery-card) dock cleanly on the LEFT
+   with smooth left-to-right slide-in, mutually exclusive via syncBaseLoadCardVisibility() */
+.delivery-card,
+#base-load-card,
+#delivery-card {
+  left: 20px;
+  right: auto;
   top: 46%;
   bottom: auto;
-  transform: translate(-50%, -50%);
+  transform: translateY(-50%);
   border-radius: 16px;
   z-index: 14;
+  animation: deliverySlideInLeft 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes deliverySlideInLeft {
+  from {
+    opacity: 0;
+    transform: translate(-110%, -50%);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, -50%);
+  }
 }
 
 /* ETS2-Inspired Bottom Navigation Dock (above delivery-card, below modals!) */
@@ -387,4 +444,105 @@
 
 .hud-task-cancel:hover {
   color: #f87171;
+}
+
+/* Compact Scrollable Hired Employees Camera Bar (Right Side below Minhas Tarefas) */
+.hud-employees-panel {
+  width: 248px;
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.94), rgba(15, 23, 42, 0.97));
+  border: 1.5px solid rgba(148, 163, 184, 0.24);
+  border-radius: 12px;
+  padding: 9px 11px;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hud-employees-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  padding-bottom: 5px;
+}
+
+.hud-employees-count {
+  color: #fbbf24;
+  font-weight: 800;
+}
+
+.hud-employees-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 148px;
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 158, 11, 0.45) rgba(15, 23, 42, 0.4);
+}
+
+.hud-emp-empty {
+  font-size: 11px;
+  color: #64748b;
+  padding: 4px 2px;
+}
+
+.hud-emp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.58);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.hud-emp-row.following {
+  border-color: rgba(245, 158, 11, 0.65);
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.hud-emp-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-emp-cam-btn {
+  flex-shrink: 0;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.85);
+  color: #e2e8f0;
+  border-radius: 7px;
+  padding: 3px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.hud-emp-cam-btn:hover {
+  background: rgba(51, 65, 85, 0.95);
+  border-color: rgba(245, 158, 11, 0.65);
+}
+
+.hud-emp-cam-btn.active {
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  border-color: #fbbf24;
+  color: #ffffff;
+}
+
+.menu-btn-quit:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
 }

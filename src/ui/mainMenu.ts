@@ -19,6 +19,7 @@ export interface MainMenuDeps {
   world: WorldSystems;
   tutorial: TutorialManager;
   musicPlayer: MusicPlayer;
+  openCargoGuideModal: () => void;
   enterGameWithProfile: (profile: CompanyProfile) => void;
 }
 
@@ -126,17 +127,21 @@ export function createMainMenu(deps: MainMenuDeps): MainMenuController {
 
   dom.btnStartCompany.addEventListener('click', () => {
     const cleanName = dom.companyNameInput.value.trim() || 'Albuera Express';
+    const cleanDriverName = dom.driverNameInput?.value.trim() || 'Motorista';
     deps.enterGameWithProfile({
       name: cleanName,
+      driverName: cleanDriverName,
       colorHex: state.selectedFleetColor,
       money: INITIAL_COMPANY_CAPITAL_EUR,
       completedDeliveries: 0,
+      legitSpecialCompleted: 0,
       companyLevel: 1,
       xp: 0,
       baseLevel: 1,
       garages: createInitialGaragesState(),
       ownedVehicleIds: [],
       vehicleHomes: [],
+      vehicleUpgrades: [],
       hiredDrivers: [],
       acceptedContracts: [],
       skillLevels: {},
@@ -146,11 +151,17 @@ export function createMainMenu(deps: MainMenuDeps): MainMenuController {
     });
   });
 
+  dom.btnOpenCargoGuide?.addEventListener('click', deps.openCargoGuideModal);
+
   dom.btnOpenSettings.addEventListener('click', () => {
     if (world.gridHelper) dom.settingGridToggle.checked = world.gridHelper.visible;
     syncMusicVolumeUi();
     dom.menuHomeViewEl.classList.add('hidden');
     dom.menuSettingsViewEl.classList.remove('hidden');
+  });
+
+  dom.btnQuitGame?.addEventListener('click', () => {
+    window.close();
   });
 
   dom.btnBackFromSettings.addEventListener('click', () => {

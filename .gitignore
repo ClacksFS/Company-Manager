@@ -1,5 +1,10 @@
 node_modules/
 dist/
+release/
+0.0.2
+*.exe
+*.rar
+*.zip
 .vite/
 *.local
 .DS_Store

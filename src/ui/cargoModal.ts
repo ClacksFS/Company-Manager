@@ -21,6 +21,7 @@ export interface CargoModalDeps {
   world: WorldSystems;
   tutorial: TutorialManager;
   syncBaseLoadCardVisibility: () => void;
+  syncOwnedFleetMeshes: () => void;
   refreshContractsAndLevelHud: () => void;
   setCameraMode: (mode: CameraMode) => void;
   openContractsOffers: () => void;
@@ -63,6 +64,12 @@ export function createCargoModal(deps: CargoModalDeps): CargoModalController {
       : 0;
     const tripWeightKg = selectedContract ? loadsThisTrip * selectedContract.weightPerLoadKg : 0;
     const tripRewardEur = selectedContract ? loadsThisTrip * selectedContract.rewardPerLoadEur : 0;
+    const remainingTotalPayEur = selectedContract
+      ? selectedContract.remainingLoads * selectedContract.rewardPerLoadEur
+      : 0;
+    const selectedTripsNeeded = selectedContract
+      ? Math.ceil(selectedContract.remainingLoads / Math.max(1, totalSlots))
+      : 0;
     const remainingAfterTrip = selectedContract ? selectedContract.remainingLoads - loadsThisTrip : 0;
 
     dom.cargoKickerEl.textContent = `SEDE • CARREGAMENTO (${VEHICLE_CATEGORIES[vehicle.category].label.toUpperCase()})`;
@@ -109,15 +116,22 @@ export function createCargoModal(deps: CargoModalDeps): CargoModalController {
         const tripsNeeded = Math.ceil(c.remainingLoads / Math.max(1, totalSlots));
         const willLoad = Math.min(c.remainingLoads, totalSlots);
         const thisTripPay = willLoad * c.rewardPerLoadEur;
+        const remainingTotalPay = c.remainingLoads * c.rewardPerLoadEur;
 
         const tripsClass = !compatible ? 'locked' : c.deliveredLoads > 0 ? 'partial' : '';
         const tripsLabel = !compatible
           ? `🔒 Requer veículo com ${catInfo.label}`
           : tripsNeeded > 1
-            ? `${c.remainingLoads}/${c.totalLoads} cargas restantes • ${tripsNeeded} viagens com ${vehicle.name}`
+            ? `${tripsNeeded} viagens necessárias (${c.remainingLoads}/${c.totalLoads} cargas) • € ${thisTripPay.toLocaleString('pt-BR')}/viagem`
             : c.deliveredLoads > 0
-              ? `Última viagem! (${c.remainingLoads}/${c.totalLoads} cargas restantes)`
-              : `${c.remainingLoads} cargas • 1 viagem`;
+              ? `Última viagem! (1 viagem restante • ${c.remainingLoads}/${c.totalLoads} cargas)`
+              : `1 viagem necessária (${c.remainingLoads} cargas)`;
+
+        const rewardBadgeHtml = isSelected
+          ? `✓ ${willLoad} cargas<br/><small style="opacity:0.82;font-weight:600;">€ ${thisTripPay.toLocaleString('pt-BR')}/viagem</small>`
+          : tripsNeeded > 1
+            ? `+€ ${thisTripPay.toLocaleString('pt-BR')}/viagem<br/><small style="opacity:0.78;font-weight:600;">Total: € ${remainingTotalPay.toLocaleString('pt-BR')} (${tripsNeeded}x)</small>`
+            : `+€ ${thisTripPay.toLocaleString('pt-BR')}<br/><small style="opacity:0.78;font-weight:600;">1 viagem</small>`;
 
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -130,7 +144,7 @@ export function createCargoModal(deps: CargoModalDeps): CargoModalController {
             <strong>${c.specialMission ? `⭐ ${c.specialMission.eventTitle}` : `${c.locationName} — ${c.cargoLabel}`}${renderPriceTrendBadge(c.priceDeltaPct)}</strong>
             <span><em class="cargo-load-trips ${tripsClass}">${tripsLabel}</em> • Prazo: ${formatTimer(c.deliveryTimeLeftSec)}</span>
           </div>
-          <span class="cargo-prod-reward">${isSelected ? `✓ ${willLoad} cargas` : `+€ ${thisTripPay.toLocaleString('pt-BR')}`}</span>
+          <span class="cargo-prod-reward" style="text-align:right;line-height:1.2;">${rewardBadgeHtml}</span>
         `;
         btn.addEventListener('click', () => {
           if (!compatible) return;
@@ -153,8 +167,8 @@ export function createCargoModal(deps: CargoModalDeps): CargoModalController {
         : '🚚 Selecione um contrato';
     dom.cargoHintEl.textContent = ready
       ? remainingAfterTrip > 0
-        ? `Carregando ${loadsThisTrip} de ${selectedContract!.remainingLoads} cargas (${tripWeightKg} kg). Restarão ${remainingAfterTrip} na Sede para a próxima viagem!`
-        : `Carregando todas as ${loadsThisTrip} cargas (${tripWeightKg} kg) — entrega completa do contrato!`
+        ? `Viagem 1 de ${selectedTripsNeeded}: levando ${loadsThisTrip} de ${selectedContract!.remainingLoads} cargas (${tripWeightKg} kg) por € ${tripRewardEur.toLocaleString('pt-BR')} esta viagem (de € ${remainingTotalPayEur.toLocaleString('pt-BR')} restantes).`
+        : `Viagem única: levando todas as ${loadsThisTrip} cargas (${tripWeightKg} kg) por € ${tripRewardEur.toLocaleString('pt-BR')} — entrega completa do contrato!`
       : warehouseContracts.length === 0
         ? 'Você só pode carregar a van com contratos aceitos na Central de Contratos.'
         : 'Clique em um contrato aceito acima para preencher o baú do veículo.';
@@ -196,6 +210,7 @@ export function createCargoModal(deps: CargoModalDeps): CargoModalController {
     state.selectedContractId = null;
     dom.cargoModalEl.classList.add('hidden');
     deps.syncBaseLoadCardVisibility();
+    deps.syncOwnedFleetMeshes();
     deps.refreshContractsAndLevelHud();
     if (switchToChase) {
       deps.setCameraMode('chase');

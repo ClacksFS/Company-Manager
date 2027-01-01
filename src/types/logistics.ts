@@ -446,6 +446,29 @@ export function getSlotLimitForCategory(level: BaseHqLevel, category: VehicleCat
 export type GarageSizeLevel = 1 | 2 | 3;
 export type GarageSlotTier = 1 | 2 | 3;
 
+export type VehicleUpgradeLevel = 0 | 1 | 2 | 3;
+
+export interface VehicleUpgradeState {
+  /** +3% speed per level (+9% max at level 3) */
+  speedLevel: VehicleUpgradeLevel;
+  /** +3% capacity/efficiency per level (+9% max at level 3) */
+  capacityLevel: VehicleUpgradeLevel;
+  /** Reserved 3rd category for future vehicle mechanics */
+  futureLevel: VehicleUpgradeLevel;
+}
+
+export function createDefaultVehicleUpgrade(): VehicleUpgradeState {
+  return { speedLevel: 0, capacityLevel: 0, futureLevel: 0 };
+}
+
+export function getVehicleUpgradeBonusPct(level: VehicleUpgradeLevel): number {
+  return level * 3;
+}
+
+export function getVehicleUpgradeCost(spec: FleetVehicleSpec, nextLevel: 1 | 2 | 3): number {
+  return Math.max(250, Math.round(spec.priceEur * (0.16 + nextLevel * 0.11)));
+}
+
 export interface GarageConfig {
   id: string;
   name: string;
@@ -551,12 +574,61 @@ export function getGarageSlotTierUpgradeCost(slotTier: GarageSlotTier): number {
   return 0;
 }
 
+/**
+ * Checks whether a vehicle of `newCategory` can fit in Base HQ given the already parked
+ * vehicle categories. Larger bays (heavy/medium) can accommodate smaller vehicles too!
+ */
+export function canFitVehicleInBaseHq(
+  baseLevel: BaseHqLevel,
+  parkedCategories: VehicleCategory[],
+  newCategory: VehicleCategory,
+): boolean {
+  const info = BASE_HQ_LEVELS[baseLevel];
+  const all = [...parkedCategories, newCategory];
+  let heavyLeft = info.heavySlots;
+  let medLeft = info.mediumSlots;
+  let vanLeft = info.vanSlots;
+
+  // 1. Heavy trucks must use heavy slots
+  for (const cat of all) {
+    if (cat === 'carreta') {
+      if (heavyLeft <= 0) return false;
+      heavyLeft -= 1;
+    }
+  }
+  // 2. Medium trucks prefer medium slots, spilling into remaining heavy slots
+  for (const cat of all) {
+    if (cat === 'caminhao_medio') {
+      if (medLeft > 0) medLeft -= 1;
+      else if (heavyLeft > 0) heavyLeft -= 1;
+      else return false;
+    }
+  }
+  // 3. Vans prefer van slots, spilling into remaining medium and heavy slots
+  for (const cat of all) {
+    if (cat === 'furgao') {
+      if (vanLeft > 0) vanLeft -= 1;
+      else if (medLeft > 0) medLeft -= 1;
+      else if (heavyLeft > 0) heavyLeft -= 1;
+      else return false;
+    }
+  }
+  return true;
+}
+
 export function getTotalFleetSlotLimitForCategory(
   baseLevel: BaseHqLevel,
   garages: GarageState[],
   category: VehicleCategory,
 ): number {
-  let total = getSlotLimitForCategory(baseLevel, category);
+  const base = BASE_HQ_LEVELS[baseLevel];
+  // Larger bays in Base HQ can also house smaller vehicles (Carreta bay >= Médio >= Van)
+  let total =
+    category === 'carreta'
+      ? base.heavySlots
+      : category === 'caminhao_medio'
+        ? base.mediumSlots + base.heavySlots
+        : base.vanSlots + base.mediumSlots + base.heavySlots;
   const minTier: GarageSlotTier = category === 'carreta' ? 3 : category === 'caminhao_medio' ? 2 : 1;
   for (const g of garages) {
     if (g.owned && g.slotTier >= minTier) {
@@ -583,8 +655,37 @@ export function canCategoryBeStored(
   return getTotalFleetSlotLimitForCategory(baseLevel, garages, category) > 0;
 }
 
+export function getBaseVehicleId(id: string): string {
+  const sep = id.indexOf('::');
+  return sep >= 0 ? id.slice(0, sep) : id;
+}
+
+export function makeConfiguredVehicleSpec(
+  baseSpec: FleetVehicleSpec,
+  implement: VehicleImplement,
+): FleetVehicleSpec {
+  const allowed = VEHICLE_CATEGORIES[baseSpec.category].allowedImplements;
+  const resolvedImp = allowed.includes(implement) ? implement : baseSpec.implement;
+  if (resolvedImp === baseSpec.implement) {
+    return baseSpec;
+  }
+  return {
+    ...baseSpec,
+    id: `${baseSpec.id}::${resolvedImp}`,
+    implement: resolvedImp,
+    badgeText: VEHICLE_IMPLEMENTS[resolvedImp].label,
+  };
+}
+
 export function getVehicleSpecById(id: string): FleetVehicleSpec {
-  return VEHICLE_CATALOG.find((v) => v.id === id) ?? STARTER_VEHICLE;
+  const sep = id.indexOf('::');
+  const baseId = sep >= 0 ? id.slice(0, sep) : id;
+  const customImp = sep >= 0 ? id.slice(sep + 2) : null;
+  const baseSpec = VEHICLE_CATALOG.find((v) => v.id === baseId) ?? STARTER_VEHICLE;
+  if (customImp && customImp in VEHICLE_IMPLEMENTS) {
+    return makeConfiguredVehicleSpec(baseSpec, customImp as VehicleImplement);
+  }
+  return baseSpec;
 }
 
 export function canVehicleCarry(vehicle: Pick<FleetVehicleSpec, 'category' | 'implement'>, cargo: CargoCategory): boolean {

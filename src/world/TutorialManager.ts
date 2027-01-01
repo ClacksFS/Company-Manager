@@ -152,6 +152,7 @@ export class TutorialManager {
   private readonly finishBtn: HTMLButtonElement;
   private readonly skipBtn: HTMLButtonElement;
   private readonly arrowEl: HTMLDivElement;
+  private readonly spotlightEl: HTMLDivElement | null;
 
   private active = false;
   private displayVisible = false;
@@ -169,6 +170,7 @@ export class TutorialManager {
     this.finishBtn = document.getElementById('btn-tutorial-finish') as HTMLButtonElement;
     this.skipBtn = document.getElementById('btn-tutorial-skip') as HTMLButtonElement;
     this.arrowEl = document.getElementById('tutorial-arrow') as HTMLDivElement;
+    this.spotlightEl = document.getElementById('tutorial-spotlight') as HTMLDivElement | null;
 
     this.finishBtn.addEventListener('click', () => {
       const cfg = this.currentStep ? TUTORIAL_STEPS[this.currentStep] : null;
@@ -181,7 +183,71 @@ export class TutorialManager {
     this.skipBtn.addEventListener('click', () => {
       this.finish();
     });
+
+    // Strict capture-phase interaction lock while a tutorial instruction is visible
+    window.addEventListener('pointerdown', this.handleGuardedPointer, true);
+    window.addEventListener('mousedown', this.handleGuardedPointer, true);
+    window.addEventListener('click', this.handleGuardedPointer, true);
+    window.addEventListener('keydown', this.handleGuardedKeydown, true);
   }
+
+  private isNodeAllowedByStep(node: Node | null): boolean {
+    if (!node || !this.currentStep) return false;
+    if (this.widgetEl.contains(node)) return true;
+
+    const cfg = TUTORIAL_STEPS[this.currentStep];
+    // On create_company step, allow typing company name, picking fleet color, and clicking Start
+    if (this.currentStep === 'create_company') {
+      const createView = document.getElementById('menu-create-view');
+      if (createView && createView.contains(node)) return true;
+      return false;
+    }
+
+    // Pure tour / completion steps only allow clicking the Mentor's Next/Finish/Skip buttons
+    if (cfg.nextStepOnButton || cfg.showFinishButton) {
+      return false;
+    }
+
+    if (!cfg.targetSelector) return false;
+    const matches = document.querySelectorAll<HTMLElement>(cfg.targetSelector);
+    for (const el of matches) {
+      if (el.contains(node)) return true;
+    }
+    return false;
+  }
+
+  private handleGuardedPointer = (e: Event): void => {
+    if (!this.active || !this.displayVisible || !this.currentStep) return;
+    if (this.isNodeAllowedByStep(e.target as Node | null)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    e.stopPropagation();
+  };
+
+  private handleGuardedKeydown = (e: KeyboardEvent): void => {
+    if (!this.active || !this.displayVisible || !this.currentStep) return;
+    if (this.currentStep === 'create_company' && e.target instanceof HTMLInputElement) {
+      return;
+    }
+    // Block modal/shortcut keys while the mentor is guiding a step so players never get lost
+    const k = e.key.toLowerCase();
+    if (
+      k === 'escape' ||
+      k === 'm' ||
+      k === 't' ||
+      k === 'l' ||
+      k === 'h' ||
+      k === 'g' ||
+      k === '1' ||
+      k === '2' ||
+      k === '3' ||
+      k === 'c'
+    ) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      e.stopPropagation();
+    }
+  };
 
   public isActive(): boolean {
     return this.active;
@@ -226,6 +292,7 @@ export class TutorialManager {
     this.displayVisible = false;
     this.widgetEl.classList.add('hidden');
     this.arrowEl.classList.add('hidden');
+    this.spotlightEl?.classList.add('hidden');
     this.clearHighlight();
   }
 
@@ -235,6 +302,7 @@ export class TutorialManager {
     this.currentStep = null;
     this.widgetEl.classList.add('hidden');
     this.arrowEl.classList.add('hidden');
+    this.spotlightEl?.classList.add('hidden');
     this.clearHighlight();
     this.onCompleteOrSkip();
   }
@@ -259,12 +327,17 @@ export class TutorialManager {
     if (!selector) {
       this.arrowEl.classList.add('hidden');
       this.clearHighlight();
+      if (this.spotlightEl) {
+        this.spotlightEl.classList.add('full-dim');
+        this.spotlightEl.classList.remove('hidden');
+      }
       return;
     }
 
     const target = document.querySelector<HTMLElement>(selector);
     if (!target) {
       this.arrowEl.classList.add('hidden');
+      this.spotlightEl?.classList.add('hidden');
       this.clearHighlight();
       return;
     }
@@ -272,6 +345,7 @@ export class TutorialManager {
     const rect = target.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) {
       this.arrowEl.classList.add('hidden');
+      this.spotlightEl?.classList.add('hidden');
       this.clearHighlight();
       return;
     }
@@ -280,6 +354,21 @@ export class TutorialManager {
       this.clearHighlight();
       target.classList.add('tutorial-target-glow');
       this.highlightedEl = target;
+    }
+
+    // Frame the target element in a spotlight hole and darken the rest of the screen
+    if (this.spotlightEl) {
+      const pad = 6;
+      const spotRect =
+        this.currentStep === 'create_company'
+          ? (document.getElementById('menu-create-view')?.getBoundingClientRect() ?? rect)
+          : rect;
+      this.spotlightEl.classList.remove('full-dim');
+      this.spotlightEl.style.left = `${Math.max(0, spotRect.left - pad).toFixed(1)}px`;
+      this.spotlightEl.style.top = `${Math.max(0, spotRect.top - pad).toFixed(1)}px`;
+      this.spotlightEl.style.width = `${(spotRect.width + pad * 2).toFixed(1)}px`;
+      this.spotlightEl.style.height = `${(spotRect.height + pad * 2).toFixed(1)}px`;
+      this.spotlightEl.classList.remove('hidden');
     }
 
     // Position the bouncing arrow cleanly right above the center of the target button

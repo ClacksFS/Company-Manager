@@ -3,6 +3,9 @@ import type { SceneContext } from '../scene';
 import type { AppState } from '../state';
 import {
   BASE_HQ_LEVELS,
+  canFitVehicleInBaseHq,
+  CARGO_CATEGORIES,
+  createDefaultVehicleUpgrade,
   GARAGE_CONFIGS,
   getGarageAddSlotCost,
   getGarageMaxSlots,
@@ -12,7 +15,9 @@ import {
   getGarageSlotTierUpgradeCost,
   getTotalFleetSlotLimitAll,
   getVehicleSpecById,
+  makeConfiguredVehicleSpec,
   VEHICLE_CATEGORIES,
+  VEHICLE_IMPLEMENTS,
   type FleetVehicleSpec,
   type GarageSizeLevel,
   type GarageSlotTier,
@@ -77,6 +82,7 @@ export function createGarageModals(deps: GarageModalsDeps): GarageModalsControll
       money: world.deliverySystem.getMoney(),
       ownedVehicleIds: [...state.activeProfile.ownedVehicleIds, spec.id],
       vehicleHomes: [...state.activeProfile.vehicleHomes, homeId],
+      vehicleUpgrades: [...(state.activeProfile.vehicleUpgrades ?? []), createDefaultVehicleUpgrade()],
       savedAt: new Date().toISOString(),
     };
     deps.saveCompanyProfile(state.activeProfile);
@@ -89,29 +95,30 @@ export function createGarageModals(deps: GarageModalsDeps): GarageModalsControll
     }
   };
 
-  const openGarageAssignModal = (spec: FleetVehicleSpec): void => {
+  const renderGarageDestinationStep = (spec: FleetVehicleSpec): void => {
     if (!state.activeProfile || !dom.garageAssignModalEl || !dom.garageAssignListEl) return;
     if (dom.assignVehicleTitleEl) {
       dom.assignVehicleTitleEl.textContent = `Onde estacionar ${spec.name}?`;
     }
     if (dom.assignVehicleSubtitleEl) {
-      dom.assignVehicleSubtitleEl.textContent = `Escolha a Sede ou uma das suas garagens (€ ${spec.priceEur.toLocaleString('pt-BR')}). O veículo aparecerá estacionado na vaga 3D escolhida.`;
+      dom.assignVehicleSubtitleEl.textContent = `Configuração: ${VEHICLE_IMPLEMENTS[spec.implement].label} • € ${spec.priceEur.toLocaleString('pt-BR')}. Escolha a Sede ou uma das suas garagens.`;
     }
     dom.garageAssignListEl.innerHTML = '';
 
-    // 1. Base HQ option
+    // 1. Base HQ option (larger bays can accommodate smaller vehicles too!)
     const baseInfo = BASE_HQ_LEVELS[state.activeProfile.baseLevel];
-    const baseCatLimit =
-      spec.category === 'furgao'
-        ? baseInfo.vanSlots
+    const baseTotalSlots = baseInfo.vanSlots + baseInfo.mediumSlots + baseInfo.heavySlots;
+    const baseParkedCats = state.activeProfile.ownedVehicleIds
+      .filter((_vid, idx) => (state.activeProfile!.vehicleHomes[idx] ?? 'base-hq') === 'base-hq')
+      .map((vid) => getVehicleSpecById(vid).category);
+    const baseTotalUsed = baseParkedCats.length;
+    const baseOk = canFitVehicleInBaseHq(state.activeProfile.baseLevel, baseParkedCats, spec.category);
+    const baseSupportsCategory =
+      spec.category === 'carreta'
+        ? baseInfo.heavySlots > 0
         : spec.category === 'caminhao_medio'
-          ? baseInfo.mediumSlots
-          : baseInfo.heavySlots;
-    const baseCatUsed = state.activeProfile.ownedVehicleIds.filter((vid, idx) => {
-      const home = state.activeProfile!.vehicleHomes[idx] ?? 'base-hq';
-      return home === 'base-hq' && getVehicleSpecById(vid).category === spec.category;
-    }).length;
-    const baseOk = baseCatLimit > 0 && baseCatUsed < baseCatLimit;
+          ? baseInfo.mediumSlots + baseInfo.heavySlots > 0
+          : baseTotalSlots > 0;
 
     const baseBtn = document.createElement('button');
     baseBtn.type = 'button';
@@ -120,9 +127,9 @@ export function createGarageModals(deps: GarageModalsDeps): GarageModalsControll
     baseBtn.innerHTML = `
       <div>
         <strong>🏢 Sede ${state.activeProfile.name}</strong>
-        <span>${baseCatLimit === 0 ? 'Sede ainda não suporta esta categoria' : `${baseCatUsed}/${baseCatLimit} vagas de ${VEHICLE_CATEGORIES[spec.category].label} ocupadas`}</span>
+        <span>${!baseSupportsCategory ? 'Sede ainda não suporta esta categoria' : `${baseTotalUsed}/${baseTotalSlots} vagas totais ocupadas (vagas maiores aceitam veículos menores)`}</span>
       </div>
-      <span class="shop-card-badge">${baseOk ? 'Selecionar' : 'Indisponível'}</span>
+      <span class="shop-card-badge">${baseOk ? 'Selecionar' : 'Lotada'}</span>
     `;
     baseBtn.addEventListener('click', () => completeVehiclePurchaseAt(spec, 'base-hq'));
     dom.garageAssignListEl.appendChild(baseBtn);
@@ -151,6 +158,57 @@ export function createGarageModals(deps: GarageModalsDeps): GarageModalsControll
         <span class="shop-card-badge">${ok ? `Vaga #${usedHere + 1}` : !tierOk ? 'Vaga incompatível' : 'Lotada'}</span>
       `;
       btn.addEventListener('click', () => completeVehiclePurchaseAt(spec, g.id));
+      dom.garageAssignListEl.appendChild(btn);
+    }
+
+    dom.garageAssignModalEl.classList.remove('hidden');
+  };
+
+  /**
+   * Step 1 on vehicle purchase: lets the player choose any body/implement allowed for this
+   * specific vehicle model's category (keeping this exact model's slots, capacityKg, brand & price),
+   * then proceeds to Step 2 (choose Base HQ or Garage).
+   */
+  const openGarageAssignModal = (initialSpec: FleetVehicleSpec): void => {
+    if (!state.activeProfile || !world.deliverySystem || !dom.garageAssignModalEl || !dom.garageAssignListEl) {
+      return;
+    }
+    const allowedImplements = VEHICLE_CATEGORIES[initialSpec.category].allowedImplements;
+    if (allowedImplements.length <= 1) {
+      renderGarageDestinationStep(initialSpec);
+      return;
+    }
+
+    const variants = allowedImplements.map((impKey) =>
+      makeConfiguredVehicleSpec(initialSpec, impKey),
+    );
+    const balance = world.deliverySystem.getMoney();
+    if (dom.assignVehicleTitleEl) {
+      dom.assignVehicleTitleEl.textContent = `Configurar ${initialSpec.name}`;
+    }
+    if (dom.assignVehicleSubtitleEl) {
+      dom.assignVehicleSubtitleEl.textContent = `Escolha a carroceria/implemento para o seu ${initialSpec.name} (${initialSpec.slots} lotes • ${initialSpec.capacityKg.toLocaleString('pt-BR')} kg) antes de escolher a garagem.`;
+    }
+    dom.garageAssignListEl.innerHTML = '';
+
+    for (const variant of variants) {
+      const imp = VEHICLE_IMPLEMENTS[variant.implement];
+      const cargosText = imp.supportedCargos
+        .map((c) => `${CARGO_CATEGORIES[c].icon} ${CARGO_CATEGORIES[c].label}`)
+        .join(' • ');
+      const canAfford = balance >= variant.priceEur;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'garage-assign-option';
+      btn.disabled = !canAfford;
+      btn.innerHTML = `
+        <div>
+          <strong>${imp.label} — ${variant.name}</strong>
+          <span>${cargosText} • ${variant.slots} lotes (${variant.capacityKg.toLocaleString('pt-BR')} kg)</span>
+        </div>
+        <span class="shop-card-badge">${canAfford ? `€ ${variant.priceEur.toLocaleString('pt-BR')}` : `Saldo insuf. (€ ${variant.priceEur.toLocaleString('pt-BR')})`}</span>
+      `;
+      btn.addEventListener('click', () => renderGarageDestinationStep(variant));
       dom.garageAssignListEl.appendChild(btn);
     }
 
@@ -199,17 +257,50 @@ export function createGarageModals(deps: GarageModalsDeps): GarageModalsControll
     }
     const selectedId = state.focusedUpgradeGarageId;
 
-    // 1. Render Left Sidebar List
+    // 1. Render Left Sidebar split into LISTA DE SEDES + LISTA DE GARAGENS (ready for multiple HQs!)
     if (dom.garageMgrListEl) {
       dom.garageMgrListEl.innerHTML = '';
-      entries.forEach((entry, idx) => {
+
+      const hqEntries = entries.filter((e) => e.isBase);
+      const garageEntries = entries.filter((e) => !e.isBase);
+
+      const hqTitle = document.createElement('div');
+      hqTitle.className = 'garage-mgr-section-label';
+      hqTitle.style.cssText = 'padding:6px 6px 2px;font-size:10px;color:#fbbf24;';
+      hqTitle.textContent = `🏢 LISTA DE SEDES (${hqEntries.length})`;
+      dom.garageMgrListEl.appendChild(hqTitle);
+
+      hqEntries.forEach((entry, idx) => {
         const row = document.createElement('button');
         row.type = 'button';
         row.className = `gm-list-row${entry.id === selectedId ? ' selected' : ''}`;
         row.innerHTML = `
           <span class="gm-list-num">${idx + 1}</span>
           <span class="gm-list-name">${entry.label}</span>
-          <span class="gm-list-tag">${entry.isBase ? 'Matriz' : entry.owned ? 'Ativa' : '🔒'}</span>
+          <span class="gm-list-tag">Nv. ${profile.baseLevel}/9</span>
+        `;
+        row.addEventListener('click', () => {
+          state.focusedUpgradeGarageId = entry.id;
+          showUpgradesDrawer = false;
+          renderDedicatedGarageUpgradeModal();
+        });
+        dom.garageMgrListEl!.appendChild(row);
+      });
+
+      const garTitle = document.createElement('div');
+      garTitle.className = 'garage-mgr-section-label';
+      garTitle.style.cssText = 'padding:12px 6px 2px;font-size:10px;color:#94a3b8;';
+      garTitle.textContent = `🏠 LISTA DE GARAGENS (${ownedGaragesCount}/${garageEntries.length})`;
+      dom.garageMgrListEl.appendChild(garTitle);
+
+      garageEntries.forEach((entry, idx) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = `gm-list-row${entry.id === selectedId ? ' selected' : ''}`;
+        row.innerHTML = `
+          <span class="gm-list-num">${idx + 1}</span>
+          <span class="gm-list-name">${entry.label}</span>
+          <span class="gm-list-tag">${entry.owned ? 'Ativa' : '🔒'}</span>
         `;
         row.addEventListener('click', () => {
           state.focusedUpgradeGarageId = entry.id;
@@ -437,49 +528,99 @@ export function createGarageModals(deps: GarageModalsDeps): GarageModalsControll
 
     dom.garageUpgGridEl.appendChild(baysGrid);
 
-    // Bottom Action Bar (adapted to La Albuera real features)
+    // Optional clean vertical HQ Evolution Side Panel on the right (inside Gerenciamento de Garagens!)
+    const modalRoot = dom.garageUpgradeModalEl?.querySelector<HTMLElement>('.garage-mgr-modal');
+    const existingSide = dom.garageUpgradeModalEl?.querySelector<HTMLElement>('#gm-hq-side-panel');
+    if (existingSide) existingSide.remove();
+
+    if (isBase && modalRoot) {
+      const nextLvl = profile.baseLevel < 9 ? ((profile.baseLevel + 1) as 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9) : null;
+      const nextInfo = nextLvl ? BASE_HQ_LEVELS[nextLvl] : null;
+      const canAffordBase = Boolean(nextInfo && balance >= nextInfo.upgradeCostEur);
+
+      const sidePanel = document.createElement('aside');
+      sidePanel.id = 'gm-hq-side-panel';
+      sidePanel.className = 'gm-hq-side-panel';
+      sidePanel.innerHTML = `
+        <div class="gm-hq-side-head">
+          <span class="menu-kicker">EVOLUÇÃO DA SEDE</span>
+          <h3>Sede Nível ${profile.baseLevel} / 9</h3>
+        </div>
+        <div class="gm-hq-side-stats">
+          <div><span>🚐 Vagas Vans</span><strong>${baseInfo.vanSlots}</strong></div>
+          <div><span>🚚 Vagas Médios</span><strong>${baseInfo.mediumSlots}</strong></div>
+          <div><span>🚛 Vagas Carretas</span><strong>${baseInfo.heavySlots}</strong></div>
+        </div>
+        <div class="gm-hq-side-next">
+          <strong>${nextInfo ? `Próximo: Nv. ${nextInfo.level} — ${nextInfo.name}` : '🏆 Nível Máximo (9/9)'}</strong>
+          <p>${nextInfo ? nextInfo.description : 'Todas as 9 vagas da Sede Matriz foram desbloqueadas!'}</p>
+        </div>
+        ${
+          nextInfo
+            ? `<button type="button" class="gm-action-btn primary gm-hq-side-btn" id="btn-gm-evolve-hq" ${canAffordBase ? '' : 'disabled'}>
+                ${canAffordBase ? `⬆️ Evoluir Sede • € ${nextInfo.upgradeCostEur.toLocaleString('pt-BR')}` : `🔒 Saldo insuf. (€ ${nextInfo.upgradeCostEur.toLocaleString('pt-BR')})`}
+              </button>`
+            : ''
+        }
+      `;
+      sidePanel.querySelector('#btn-gm-evolve-hq')?.addEventListener('click', () => {
+        if (!nextInfo || !state.activeProfile || !world.deliverySystem) return;
+        if (!world.deliverySystem.spendMoney(nextInfo.upgradeCostEur)) return;
+        state.activeProfile = {
+          ...state.activeProfile,
+          money: world.deliverySystem.getMoney(),
+          baseLevel: nextInfo.level,
+          savedAt: new Date().toISOString(),
+        };
+        deps.saveCompanyProfile(state.activeProfile);
+        world.deliverySystem.setBaseLevel(nextInfo.level);
+        world.contractSystem?.setBaseLevel(nextInfo.level);
+        deps.syncOwnedFleetMeshes();
+        deps.refreshContinueButton();
+        renderDedicatedGarageUpgradeModal();
+      });
+      modalRoot.parentElement?.appendChild(sidePanel);
+    }
+
+    // Bottom Action Bar (Evoluir Sede moved to right vertical panel when Sede is selected!)
     const actionsBar = document.createElement('div');
     actionsBar.className = 'gm-actions-bar';
 
-    const btnImprove = document.createElement('button');
-    btnImprove.type = 'button';
-    btnImprove.className = `gm-action-btn${!isOwned || showUpgradesDrawer ? ' primary' : ''}`;
-    btnImprove.textContent = isBase
-      ? `🏢 Evoluir Sede (Nv. ${profile.baseLevel}/9)`
-      : !isOwned
+    if (!isBase) {
+      const btnImprove = document.createElement('button');
+      btnImprove.type = 'button';
+      btnImprove.className = `gm-action-btn${!isOwned || showUpgradesDrawer ? ' primary' : ''}`;
+      btnImprove.textContent = !isOwned
         ? `💰 Comprar Garagem • € ${(cfg?.purchasePriceEur ?? 0).toLocaleString('pt-BR')}`
         : showUpgradesDrawer
           ? '✕ Ocultar Upgrades'
           : '⬆️ Melhorar Garagem';
-    btnImprove.addEventListener('click', () => {
-      if (isBase) {
-        closeGarageUpgradeModal();
-        deps.openShopModal('base');
-        return;
-      }
-      if (!isOwned && cfg && world.deliverySystem) {
-        if (world.deliverySystem.spendMoney(cfg.purchasePriceEur)) {
-          state.activeProfile = {
-            ...profile,
-            money: world.deliverySystem.getMoney(),
-            garages: profile.garages.map((g) => (g.id === cfg.id ? { ...g, owned: true } : g)),
-            savedAt: new Date().toISOString(),
-          };
-          deps.saveCompanyProfile(state.activeProfile);
-          world.garageSystem?.syncStates(
-            state.activeProfile.garages,
-            state.activeProfile.colorHex,
-            state.activeProfile.name,
-          );
-          deps.syncOwnedFleetMeshes();
-          deps.refreshContinueButton();
-          renderDedicatedGarageUpgradeModal();
+      btnImprove.addEventListener('click', () => {
+        if (!isOwned && cfg && world.deliverySystem) {
+          if (world.deliverySystem.spendMoney(cfg.purchasePriceEur)) {
+            state.activeProfile = {
+              ...profile,
+              money: world.deliverySystem.getMoney(),
+              garages: profile.garages.map((g) => (g.id === cfg.id ? { ...g, owned: true } : g)),
+              savedAt: new Date().toISOString(),
+            };
+            deps.saveCompanyProfile(state.activeProfile);
+            world.garageSystem?.syncStates(
+              state.activeProfile.garages,
+              state.activeProfile.colorHex,
+              state.activeProfile.name,
+            );
+            deps.syncOwnedFleetMeshes();
+            deps.refreshContinueButton();
+            renderDedicatedGarageUpgradeModal();
+          }
+          return;
         }
-        return;
-      }
-      showUpgradesDrawer = !showUpgradesDrawer;
-      renderDedicatedGarageUpgradeModal();
-    });
+        showUpgradesDrawer = !showUpgradesDrawer;
+        renderDedicatedGarageUpgradeModal();
+      });
+      actionsBar.appendChild(btnImprove);
+    }
 
     const btnTravel = document.createElement('button');
     btnTravel.type = 'button';
@@ -508,7 +649,7 @@ export function createGarageModals(deps: GarageModalsDeps): GarageModalsControll
       deps.openFleetMapModal();
     });
 
-    actionsBar.append(btnImprove, btnTravel, btnMap);
+    actionsBar.append(btnTravel, btnMap);
     dom.garageUpgGridEl.appendChild(actionsBar);
   };
 

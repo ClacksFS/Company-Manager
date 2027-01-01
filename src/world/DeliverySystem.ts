@@ -675,6 +675,14 @@ export class DeliverySystem {
     return true;
   }
 
+  public deductPenalty(amount: number): number {
+    const applied = Math.max(0, Math.round(amount));
+    const deducted = Math.min(this.money, applied);
+    this.money = Math.max(0, this.money - applied);
+    this.emitSnapshot();
+    return deducted;
+  }
+
   public getMoney(): number {
     return this.money;
   }

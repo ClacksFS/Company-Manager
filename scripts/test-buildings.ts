@@ -209,11 +209,11 @@ async function main() {
     errors.push(`Expected both parcel and letter delivery animations (parcel=${sawParcelAnim}, letter=${sawLetterAnim}).`);
   }
 
-  // Validate specialized counts (36 companies, 5 farms) & strict cargo-to-destination matching
+  // Validate specialized counts (37 companies including Padaria do Muzeka, 5 farms) & strict cargo-to-destination matching
   const companyCount = LOCATION_SEEDS.filter((s) => s.kind === 'company').length;
   const farmCount = LOCATION_SEEDS.filter((s) => s.kind === 'farm').length;
-  if (companyCount !== 36) errors.push(`Expected 36 specialized companies, got ${companyCount}.`);
-  if (farmCount !== 5) errors.push(`Expected 5 unique rural farms, got ${farmCount}.`);
+  if (companyCount !== 37) errors.push(`Expected 37 specialized companies, got ${companyCount}.`);
+  if (farmCount !== 7) errors.push(`Expected 7 unique rural farms/nurseries, got ${farmCount}.`);
 
   for (const veh of testVehicles) {
     sim.restoreProgress(0, 0);

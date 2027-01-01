@@ -25,7 +25,12 @@ export interface AppState {
   driversView: DriversView;
   hiringCandidate: DriverCandidate | null;
   hiringGarageId: string | null;
+  followedDriverId: string | null;
   simSpeed: number;
+  activeBoostItemId: string | null;
+  activeBoostLabel: string | null;
+  activeBoostMult: number;
+  activeBoostTimeLeftSec: number;
   devAutoPlay: boolean;
   devAutoCooldown: number;
   showFpsCounter: boolean;
@@ -48,7 +53,12 @@ export function createAppState(): AppState {
     driversView: 'recruit',
     hiringCandidate: null,
     hiringGarageId: null,
+    followedDriverId: null,
     simSpeed: 1,
+    activeBoostItemId: null,
+    activeBoostLabel: null,
+    activeBoostMult: 1,
+    activeBoostTimeLeftSec: 0,
     devAutoPlay: false,
     devAutoCooldown: 0,
     showFpsCounter: true,

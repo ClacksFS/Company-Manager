@@ -1,20 +1,41 @@
 /* Guided Tutorial Mentor Widget & Pointer Arrow (~20-25% screen presence) */
+.tutorial-spotlight {
+  position: fixed;
+  z-index: 44;
+  pointer-events: none;
+  border-radius: 14px;
+  border: 2px solid rgba(251, 191, 36, 0.92);
+  box-shadow:
+    0 0 0 9999px rgba(4, 8, 16, 0.64),
+    0 0 26px rgba(245, 158, 11, 0.65);
+  transition: left 0.16s ease, top 0.16s ease, width 0.16s ease, height 0.16s ease;
+}
+
+.tutorial-spotlight.full-dim {
+  left: 0 !important;
+  top: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+  border: none;
+  box-shadow: 0 0 0 9999px rgba(4, 8, 16, 0.56);
+}
+
 .tutorial-widget {
   position: fixed;
-  right: 18px;
-  bottom: 16px;
-  z-index: 45;
+  right: 0;
+  bottom: 0;
+  z-index: 46;
   display: flex;
   align-items: flex-end;
-  gap: 10px;
+  gap: 8px;
   pointer-events: none;
-  max-width: min(740px, calc(100vw - 24px));
+  max-width: min(740px, 100vw);
   animation: tutorialSlideIn 0.25s ease-out;
 }
 
 .tutorial-widget.dock-left {
   right: auto;
-  left: 18px;
+  left: 0;
   flex-direction: row-reverse;
 }
 
@@ -104,10 +125,12 @@
 }
 
 .tutorial-mentor-img {
+  display: block;
   width: clamp(255px, 22vw, 330px);
   height: auto;
   max-height: 46vh;
   object-fit: contain;
+  margin: 0;
   filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.55));
   user-select: none;
   flex-shrink: 0;
@@ -132,7 +155,7 @@
 
 .tutorial-arrow {
   position: fixed;
-  z-index: 46;
+  z-index: 47;
   width: 38px;
   height: 44px;
   pointer-events: none;

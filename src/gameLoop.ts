@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { DomRefs } from './dom';
 import type { SceneContext } from './scene';
 import type { AppState } from './state';
-import { canVehicleCarry } from './types/logistics';
+import { canVehicleCarry, getVehicleSpecById } from './types/logistics';
+import { computeSkillBonuses } from './types/skills';
 import type { WorldSystems } from './world/mapLoader';
 import type { CompanyProfile } from './world/SaveManager';
 import type { TutorialManager } from './world/TutorialManager';
@@ -16,8 +17,13 @@ export interface GameLoopDeps {
   saveCompanyProfile: (profile: CompanyProfile) => void;
   showLevelUpToast: (title: string, desc: string) => void;
   refreshContractsAndLevelHud: () => void;
+  refreshEmployeesBar: () => void;
+  refreshItemsBar: () => void;
   renderContractsModal: () => void;
+  renderCargoModal: () => void;
   renderDriversModal: () => void;
+  renderShopModal: () => void;
+  syncOwnedFleetMeshes: () => void;
   updateFleetMapLiveMarkers: () => void;
   launchContractTrip: (contractId: string, switchToChase: boolean) => boolean;
 }
@@ -51,6 +57,8 @@ export function startGameLoop(deps: GameLoopDeps): GameLoopController {
   let lastDriverPinW = 0;
   const driverPinLastPos = new Map<string, { x: number; y: number }>();
   let contractUiAccum = 0;
+  let autoDispatcherCooldown = 0;
+  const vehicleIdleSeconds = new Map<string, number>();
 
   const clearDriverPins = (): void => {
     for (const el of driverPinMap.values()) {
@@ -65,7 +73,22 @@ export function startGameLoop(deps: GameLoopDeps): GameLoopController {
     const dt = (now - lastTime) / 1000;
     lastTime = now;
 
-    const simDt = dt * (state.inMainMenu ? 1 : state.simSpeed);
+    // Apply active special boost item multiplier (2x or 5x) on top of normal simSpeed
+    if (!state.inMainMenu && state.activeBoostTimeLeftSec > 0) {
+      const prevSec = Math.ceil(state.activeBoostTimeLeftSec);
+      state.activeBoostTimeLeftSec = Math.max(0, state.activeBoostTimeLeftSec - dt);
+      const nextSec = Math.ceil(state.activeBoostTimeLeftSec);
+      if (state.activeBoostTimeLeftSec <= 0) {
+        state.activeBoostMult = 1;
+        state.activeBoostItemId = null;
+        state.activeBoostLabel = null;
+        deps.refreshItemsBar();
+      } else if (nextSec !== prevSec) {
+        deps.refreshItemsBar();
+      }
+    }
+    const boostMult = !state.inMainMenu && state.activeBoostTimeLeftSec > 0 ? state.activeBoostMult : 1;
+    const simDt = dt * (state.inMainMenu ? 1 : state.simSpeed * boostMult);
     if (state.showFpsCounter && dom.fpsCounterEl) {
       fpsFrameCount += 1;
       fpsAccumTime += dt;
@@ -85,9 +108,150 @@ export function startGameLoop(deps: GameLoopDeps): GameLoopController {
       world.deliverySystem?.update(simDt, dt);
       if (world.contractSystem && world.deliverySystem) {
         const listChanged = world.contractSystem.update(dt, world.deliverySystem.getActiveVehicle());
+        const expiredPenalties = world.contractSystem.consumeExpiredPenalties();
+        for (const pen of expiredPenalties) {
+          world.deliverySystem.deductPenalty(pen.penaltyEur);
+          if (state.activeProfile) {
+            state.activeProfile = {
+              ...state.activeProfile,
+              money: world.deliverySystem.getMoney(),
+              savedAt: new Date().toISOString(),
+            };
+            deps.saveCompanyProfile(state.activeProfile);
+          }
+          deps.showLevelUpToast(
+            `⚠️ Multa por Contrato Expirado (-€ ${pen.penaltyEur.toLocaleString('pt-BR')})`,
+            `O contrato "${pen.contractName}" não foi entregue no prazo (multa de 2x aplicada).`,
+          );
+        }
         const driverRes = state.activeProfile
-          ? world.driverSystem.update(simDt, world.contractSystem, state.activeProfile.ownedVehicleIds)
+          ? world.driverSystem.update(
+              simDt,
+              world.contractSystem,
+              state.activeProfile.ownedVehicleIds,
+              state.activeProfile.vehicleUpgrades ?? [],
+            )
           : { changed: false, completedEvents: [] };
+
+        // Company Staff Auto-Dispatcher (Skill Tree Branch 5, Lv. 5+):
+        // Dispatches compatible offers immediately when available AND guarantees no idle vehicle
+        // (player at Base HQ or hired drivers in the yard) waits more than 15 seconds without a load!
+        if (state.activeProfile) {
+          const staffBonuses = computeSkillBonuses(state.activeProfile.skillLevels ?? {});
+          if (staffBonuses.hasAutoDispatcher) {
+            const accepted = world.contractSystem.getAcceptedContracts();
+            let dispatchedNow = false;
+
+            // Update idle timers for player at Base HQ and each hired driver
+            const playerVeh = world.deliverySystem.getActiveVehicle();
+            const playerWaitingNoLoad =
+              state.isWaitingLoadAtBase &&
+              !state.mustEquipFirstVehicle &&
+              !accepted.some(
+                (c) =>
+                  c.status === 'in_warehouse' &&
+                  c.remainingLoads > 0 &&
+                  canVehicleCarry(playerVeh, c.cargoCategory),
+              );
+            if (playerWaitingNoLoad) {
+              const prev = vehicleIdleSeconds.get('player') ?? 0;
+              const next = prev + dt;
+              if (next >= 14.0) {
+                const playerOffer = world.contractSystem
+                  .getOffers()
+                  .find((o) => canVehicleCarry(playerVeh, o.cargoCategory));
+                const ok =
+                  (playerOffer && world.contractSystem.acceptOffer(playerOffer.id, 0.02).ok) ||
+                  world.contractSystem.dispatchUrgentContractForVehicle(playerVeh, 0.02);
+                vehicleIdleSeconds.set('player', 0);
+                if (ok) dispatchedNow = true;
+              } else {
+                vehicleIdleSeconds.set('player', next);
+              }
+            } else {
+              vehicleIdleSeconds.set('player', 0);
+            }
+
+            const hiredList = world.driverSystem.getHiredDrivers();
+            for (const drv of hiredList) {
+              const drvVeh = getVehicleSpecById(
+                state.activeProfile.ownedVehicleIds[drv.vehicleIndex] ?? drv.vehicleSpecId,
+              );
+              const drvWaitingNoLoad =
+                drv.status === 'idle' &&
+                !world.contractSystem
+                  .getAcceptedContracts()
+                  .some(
+                    (c) =>
+                      c.status === 'in_warehouse' &&
+                      c.remainingLoads > 0 &&
+                      canVehicleCarry(drvVeh, c.cargoCategory),
+                  );
+              if (drvWaitingNoLoad) {
+                const prev = vehicleIdleSeconds.get(drv.id) ?? 0;
+                const next = prev + dt;
+                if (next >= 14.0) {
+                  const matchOffer = world.contractSystem
+                    .getOffers()
+                    .find((o) => canVehicleCarry(drvVeh, o.cargoCategory));
+                  const ok =
+                    (matchOffer && world.contractSystem.acceptOffer(matchOffer.id, 0.02).ok) ||
+                    world.contractSystem.dispatchUrgentContractForVehicle(drvVeh, 0.02);
+                  vehicleIdleSeconds.set(drv.id, 0);
+                  if (ok) dispatchedNow = true;
+                } else {
+                  vehicleIdleSeconds.set(drv.id, next);
+                }
+              } else {
+                vehicleIdleSeconds.set(drv.id, 0);
+              }
+            }
+
+            // Regular fast polling (every 1.5s) to accept already-available compatible offers immediately
+            autoDispatcherCooldown -= dt;
+            if (!dispatchedNow && autoDispatcherCooldown <= 0) {
+              autoDispatcherCooldown = 1.5;
+              if (playerWaitingNoLoad) {
+                const playerOffer = world.contractSystem
+                  .getOffers()
+                  .find((o) => canVehicleCarry(playerVeh, o.cargoCategory));
+                if (playerOffer && world.contractSystem.acceptOffer(playerOffer.id, 0.02).ok) {
+                  vehicleIdleSeconds.set('player', 0);
+                  dispatchedNow = true;
+                }
+              }
+              if (!dispatchedNow) {
+                for (const idleDrv of hiredList) {
+                  if (idleDrv.status !== 'idle') continue;
+                  const drvVeh = getVehicleSpecById(
+                    state.activeProfile.ownedVehicleIds[idleDrv.vehicleIndex] ?? idleDrv.vehicleSpecId,
+                  );
+                  const alreadyWaiting = world.contractSystem
+                    .getAcceptedContracts()
+                    .some(
+                      (c) =>
+                        c.status === 'in_warehouse' &&
+                        c.remainingLoads > 0 &&
+                        canVehicleCarry(drvVeh, c.cargoCategory),
+                    );
+                  if (alreadyWaiting) continue;
+                  const matchOffer = world.contractSystem
+                    .getOffers()
+                    .find((o) => canVehicleCarry(drvVeh, o.cargoCategory));
+                  if (matchOffer && world.contractSystem.acceptOffer(matchOffer.id, 0.02).ok) {
+                    vehicleIdleSeconds.set(idleDrv.id, 0);
+                    dispatchedNow = true;
+                    break;
+                  }
+                }
+              }
+            }
+
+            if (dispatchedNow) {
+              deps.refreshContractsAndLevelHud();
+            }
+          }
+        }
 
         for (const ev of driverRes.completedEvents) {
           world.deliverySystem.addMoney(ev.netProfitEur);
@@ -114,12 +278,22 @@ export function startGameLoop(deps: GameLoopDeps): GameLoopController {
         contractUiAccum += dt;
         const modalTick = contractUiAccum >= 1.0;
         if (modalTick) contractUiAccum = 0;
+        if (driverRes.completedEvents.length > 0 && !dom.shopModalEl.classList.contains('hidden')) {
+          deps.renderShopModal();
+        }
         if (listChanged || driverRes.changed) {
           deps.refreshContractsAndLevelHud();
+          deps.refreshEmployeesBar();
+        }
+        if (driverRes.changed) {
+          deps.syncOwnedFleetMeshes();
         }
         if (listChanged || driverRes.changed || modalTick) {
           if (!dom.contractsModalEl.classList.contains('hidden')) {
             deps.renderContractsModal();
+          }
+          if (!dom.cargoModalEl.classList.contains('hidden')) {
+            deps.renderCargoModal();
           }
           if (
             dom.driversModalEl &&
@@ -179,7 +353,10 @@ export function startGameLoop(deps: GameLoopDeps): GameLoopController {
     }
 
     const vanAnchor = world.deliverySystem?.getCameraAnchor();
-    cameraController.update(dt, vanAnchor);
+    const followedDriverAnchor = state.followedDriverId
+      ? world.driverSystem.getDriverCameraAnchor(state.followedDriverId)
+      : null;
+    cameraController.update(dt, followedDriverAnchor ?? vanAnchor);
     skyDayNight.update(simDt, camera.position);
     const nightFactor = skyDayNight.getNightFactor();
     world.streetLampSystem?.update(camera.position, nightFactor);

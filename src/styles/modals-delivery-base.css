@@ -1,39 +1,53 @@
-/* Delivery Handover Cutscene Modal */
+/* Delivery Handover Cutscene Modal — docked on the LEFT with smooth left-to-right slide */
 .delivery-anim-backdrop {
   position: fixed;
   inset: 0;
   z-index: 29;
-  background: rgba(9, 13, 20, 0.56);
-  backdrop-filter: blur(5px);
-  display: grid;
-  place-items: center;
-  padding: 16px;
+  background: transparent;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 20px;
 }
 
 .delivery-anim-card {
-  width: min(410px, calc(100vw - 28px));
-  background: rgba(15, 20, 29, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 18px;
-  padding: 18px 20px;
+  pointer-events: auto;
+  width: min(330px, calc(100vw - 36px));
+  background: rgba(15, 20, 29, 0.94);
+  border: 1.5px solid rgba(245, 158, 11, 0.42);
+  border-radius: 14px;
+  padding: 12px 14px;
   color: var(--hud-text);
-  box-shadow: 0 24px 58px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52);
   text-align: center;
+  animation: deliveryAnimSlideLeft 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes deliveryAnimSlideLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-110%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 .delivery-anim-card h3 {
-  font-size: 17px;
+  font-size: 13.5px;
   font-weight: 800;
-  margin: 4px 0 12px;
+  margin: 2px 0 8px;
 }
 
 .delivery-scene {
   position: relative;
-  height: 158px;
-  border-radius: 14px;
-  background: linear-gradient(180deg, #9ec9e6 0%, #dbeafe 68%, #94a3b8 68%, #64748b 100%);
+  height: 138px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #9ec9e6 0%, #dbeafe 78%, #94a3b8 78%, #64748b 100%);
   overflow: hidden;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
@@ -42,17 +56,17 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: 46px;
+  height: 30px;
   background: #64748b;
   border-top: 3px solid #cbd5e1;
 }
 
 .scene-house-wall {
   position: absolute;
-  right: 14px;
-  bottom: 44px;
-  width: 118px;
-  height: 98px;
+  right: 12px;
+  bottom: 28px;
+  width: 108px;
+  height: 94px;
   background: #f8fafc;
   border-top: 8px solid #c2593f;
   border-radius: 4px 4px 0 0;
@@ -61,10 +75,10 @@
 
 .scene-door-frame {
   position: absolute;
-  left: 20px;
+  left: 18px;
   bottom: 0;
-  width: 38px;
-  height: 66px;
+  width: 34px;
+  height: 62px;
   background: #1e293b;
   border: 3px solid #7c4a2d;
   border-bottom: none;
@@ -92,27 +106,27 @@
 .char-driver,
 .char-recipient {
   position: absolute;
-  bottom: 36px;
-  width: 34px;
+  bottom: 24px;
+  width: 32px;
   height: 68px;
 }
 
 .char-driver {
-  left: 96px;
+  left: 58px;
   animation: driverWalk 1.8s ease-in-out infinite;
 }
 
 @keyframes driverWalk {
   0% {
-    transform: translateX(-28px);
+    transform: translateX(-22px);
   }
   25%, 100% {
-    transform: translateX(22px);
+    transform: translateX(20px);
   }
 }
 
 .char-recipient {
-  right: 76px;
+  right: 84px;
   animation: recipientAppear 1.8s ease-in-out infinite;
 }
 
@@ -198,8 +212,8 @@
 
 .handover-item {
   position: absolute;
-  bottom: 66px;
-  left: 146px;
+  bottom: 54px;
+  left: 106px;
   z-index: 4;
   animation: itemPass 1.8s ease-in-out infinite;
 }
@@ -209,7 +223,7 @@
     transform: translate(0, 0) scale(1);
   }
   65%, 100% {
-    transform: translate(98px, -2px) scale(1.04);
+    transform: translate(66px, -2px) scale(1.04);
   }
 }
 
@@ -257,13 +271,13 @@
 
 .scene-reward-pop {
   position: absolute;
-  top: 12px;
-  right: 14px;
-  font-size: 14px;
+  top: 8px;
+  left: 10px;
+  font-size: 13px;
   font-weight: 800;
   color: #4ade80;
   background: rgba(15, 23, 42, 0.82);
-  padding: 4px 10px;
+  padding: 3px 9px;
   border-radius: 999px;
   border: 1px solid rgba(74, 222, 128, 0.4);
 }

@@ -3,6 +3,7 @@ export interface DomRefs {
   labelsLayer: HTMLDivElement;
   vehicleGpsPinEl: HTMLImageElement;
   btnDevFps: HTMLButtonElement | null;
+  btnDevGrid: HTMLButtonElement | null;
   btnDevTime: HTMLButtonElement | null;
   btnDevAuto: HTMLButtonElement | null;
   fpsCounterEl: HTMLDivElement | null;
@@ -15,10 +16,13 @@ export interface DomRefs {
   saveSlotsListEl: HTMLDivElement;
   createSlotKickerEl: HTMLSpanElement;
   btnOpenSettings: HTMLButtonElement;
+  btnOpenCargoGuide: HTMLButtonElement | null;
+  btnQuitGame: HTMLButtonElement | null;
   btnBackFromCreate: HTMLButtonElement;
   btnStartCompany: HTMLButtonElement;
   btnBackFromSettings: HTMLButtonElement;
   companyNameInput: HTMLInputElement;
+  driverNameInput: HTMLInputElement | null;
   fleetColorPickerEl: HTMLDivElement;
   settingGridToggle: HTMLInputElement;
   settingMusicVolume: HTMLInputElement | null;
@@ -122,6 +126,13 @@ export interface DomRefs {
   hudTaskCurrentTitleEl: HTMLElement | null;
   hudTaskCurrentSubEl: HTMLElement | null;
   hudTaskNextBoxEl: HTMLDivElement | null;
+  hudEmployeesPanelEl: HTMLDivElement | null;
+  hudEmployeesCountEl: HTMLElement | null;
+  hudEmployeesListEl: HTMLDivElement | null;
+  hudItemsPanelEl: HTMLDivElement | null;
+  hudItemsCountEl: HTMLElement | null;
+  hudItemsBoostEl: HTMLDivElement | null;
+  hudItemsListEl: HTMLDivElement | null;
   hudTaskNextTitleEl: HTMLElement | null;
   hudTaskNextSubEl: HTMLElement | null;
   btnCancelScheduledTask: HTMLButtonElement | null;
@@ -222,6 +233,14 @@ export interface DomRefs {
   skillTreeCargosEl: HTMLElement | null;
   skillTreeCanvasEl: HTMLDivElement | null;
   skillTreeInspectorEl: HTMLElement | null;
+
+  // Cargo Guide modal refs
+  cargoGuideModalEl: HTMLDivElement | null;
+  btnCargoGuideBack: HTMLButtonElement | null;
+  btnCloseCargoGuide: HTMLButtonElement | null;
+  cargoGuideTabsEl: HTMLDivElement | null;
+  cargoGuideSearchInput: HTMLInputElement | null;
+  cargoGuideListEl: HTMLDivElement | null;
 }
 
 export function getDomRefs(): DomRefs {
@@ -230,6 +249,7 @@ export function getDomRefs(): DomRefs {
     labelsLayer: document.getElementById('labels-layer') as HTMLDivElement,
     vehicleGpsPinEl: document.getElementById('vehicle-gps-pin') as HTMLImageElement,
     btnDevFps: document.getElementById('btn-dev-fps') as HTMLButtonElement | null,
+    btnDevGrid: document.getElementById('btn-dev-grid') as HTMLButtonElement | null,
     btnDevTime: document.getElementById('btn-dev-time') as HTMLButtonElement | null,
     btnDevAuto: document.getElementById('btn-dev-auto') as HTMLButtonElement | null,
     fpsCounterEl: document.getElementById('fps-counter') as HTMLDivElement | null,
@@ -242,10 +262,13 @@ export function getDomRefs(): DomRefs {
     saveSlotsListEl: document.getElementById('save-slots-list') as HTMLDivElement,
     createSlotKickerEl: document.getElementById('create-slot-kicker') as HTMLSpanElement,
     btnOpenSettings: document.getElementById('btn-open-settings') as HTMLButtonElement,
+    btnOpenCargoGuide: document.getElementById('btn-open-cargo-guide') as HTMLButtonElement | null,
+    btnQuitGame: document.getElementById('btn-quit-game') as HTMLButtonElement | null,
     btnBackFromCreate: document.getElementById('btn-back-from-create') as HTMLButtonElement,
     btnStartCompany: document.getElementById('btn-start-company') as HTMLButtonElement,
     btnBackFromSettings: document.getElementById('btn-back-from-settings') as HTMLButtonElement,
     companyNameInput: document.getElementById('company-name-input') as HTMLInputElement,
+    driverNameInput: document.getElementById('driver-name-input') as HTMLInputElement | null,
     fleetColorPickerEl: document.getElementById('fleet-color-picker') as HTMLDivElement,
     settingGridToggle: document.getElementById('setting-grid-toggle') as HTMLInputElement,
     settingMusicVolume: document.getElementById('setting-music-volume') as HTMLInputElement | null,
@@ -353,6 +376,13 @@ export function getDomRefs(): DomRefs {
     hudTaskCurrentTitleEl: document.getElementById('hud-task-current-title'),
     hudTaskCurrentSubEl: document.getElementById('hud-task-current-sub'),
     hudTaskNextBoxEl: document.getElementById('hud-task-next-box') as HTMLDivElement | null,
+    hudEmployeesPanelEl: document.getElementById('hud-employees-panel') as HTMLDivElement | null,
+    hudEmployeesCountEl: document.getElementById('hud-employees-count'),
+    hudEmployeesListEl: document.getElementById('hud-employees-list') as HTMLDivElement | null,
+    hudItemsPanelEl: document.getElementById('hud-items-panel') as HTMLDivElement | null,
+    hudItemsCountEl: document.getElementById('hud-items-count'),
+    hudItemsBoostEl: document.getElementById('hud-items-boost') as HTMLDivElement | null,
+    hudItemsListEl: document.getElementById('hud-items-list') as HTMLDivElement | null,
     hudTaskNextTitleEl: document.getElementById('hud-task-next-title'),
     hudTaskNextSubEl: document.getElementById('hud-task-next-sub'),
     btnCancelScheduledTask: document.getElementById('btn-cancel-scheduled-task') as HTMLButtonElement | null,
@@ -453,5 +483,13 @@ export function getDomRefs(): DomRefs {
     skillTreeCargosEl: document.getElementById('skill-tree-cargos-stat'),
     skillTreeCanvasEl: document.getElementById('skill-tree-canvas') as HTMLDivElement | null,
     skillTreeInspectorEl: document.getElementById('skill-tree-inspector'),
+
+    // Cargo Guide modal refs
+    cargoGuideModalEl: document.getElementById('cargo-guide-modal') as HTMLDivElement | null,
+    btnCargoGuideBack: document.getElementById('btn-cargo-guide-back') as HTMLButtonElement | null,
+    btnCloseCargoGuide: document.getElementById('btn-close-cargo-guide') as HTMLButtonElement | null,
+    cargoGuideTabsEl: document.getElementById('cargo-guide-tabs') as HTMLDivElement | null,
+    cargoGuideSearchInput: document.getElementById('cargo-guide-search') as HTMLInputElement | null,
+    cargoGuideListEl: document.getElementById('cargo-guide-list') as HTMLDivElement | null,
   };
 }

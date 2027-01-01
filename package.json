@@ -1,20 +1,52 @@
 {
   "name": "la-albuera-company-manager",
-  "version": "0.1.0",
+  "version": "0.0.2",
   "private": true,
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "electron:start": "npm run build && electron .",
+    "build:exe": "npm run build && electron-builder --win portable",
     "extract-map": "node scripts/fetch-osm.mjs",
     "test": "node scripts/test-buildings.ts"
+  },
+  "build": {
+    "appId": "com.laalbuera.companymanager",
+    "productName": "La Albuera Company Manager",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "!dist/**/*.map",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "La-Albuera-Company-Manager-v${version}-Portable.exe"
+    }
   },
   "dependencies": {
     "three": "^0.172.0"
   },
   "devDependencies": {
     "@types/three": "^0.172.0",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
     "typescript": "^5.7.3",
     "vite": "^6.0.11"
   }

@@ -11,13 +11,17 @@
 }
 
 .cargo-modal {
-  width: min(620px, calc(100vw - 24px));
+  width: min(640px, calc(100vw - 24px));
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
   background: rgba(16, 21, 30, 0.96);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 20px;
-  padding: 22px 24px;
+  padding: 20px 24px;
   color: var(--hud-text);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
 }
 
 .cargo-modal-header {
@@ -177,7 +181,14 @@
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 10px;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 270px;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 158, 11, 0.45) rgba(15, 23, 42, 0.4);
 }
 
 .cargo-product-btn {
@@ -243,6 +254,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 14px;
+  flex-shrink: 0;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .cargo-hint {

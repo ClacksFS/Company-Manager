@@ -15,12 +15,73 @@ import type { DeliveryLocation } from './DeliverySystem.ts';
 
 export { getUnlockLevelForLocation, getWarehouseCapacity, getXpRequiredForLevel };
 
+export const SPECIAL_UNLOCK_REQUIRED_COUNT = 6;
+
+export interface SpecialBoostItemSpec {
+  itemId: string;
+  itemLabel: string;
+  itemIcon: string;
+  imageUrl?: string;
+  speedMult: number;
+  durationSec: number;
+  sourceLocationId: string;
+}
+
+export interface SpecialItemReward {
+  itemId: string;
+  itemLabel: string;
+  itemIcon: string;
+  quantity: number;
+}
+
+export const SPECIAL_ESTABLISHMENT_ITEMS: Record<string, SpecialBoostItemSpec> = {
+  'comp-super-1': {
+    itemId: 'energetico',
+    itemLabel: 'Energético',
+    itemIcon: '⚡',
+    speedMult: 2,
+    durationSec: 45,
+    sourceLocationId: 'comp-super-1',
+  },
+  'comp-padaria-muzeka': {
+    itemId: 'pao_modificado',
+    itemLabel: 'Pão Modificado',
+    itemIcon: '🥖',
+    speedMult: 2,
+    durationSec: 60,
+    sourceLocationId: 'comp-padaria-muzeka',
+  },
+  'farm-rubens': {
+    itemId: 'morango_mutante',
+    itemLabel: 'Morango Mutante',
+    itemIcon: '🍓',
+    speedMult: 5,
+    durationSec: 30,
+    sourceLocationId: 'farm-rubens',
+  },
+  'farm-viveiro-sets': {
+    itemId: 'estimulante',
+    itemLabel: 'Estimulante',
+    itemIcon: '🌿',
+    imageUrl: '/items/estimulante.jpg',
+    speedMult: 5,
+    durationSec: 35, // +15% over Morango Mutante's 30s (34.5s -> 35s)
+    sourceLocationId: 'farm-viveiro-sets',
+  },
+};
+
+export const SPECIAL_ITEMS_LIST: SpecialBoostItemSpec[] = Object.values(SPECIAL_ESTABLISHMENT_ITEMS);
+
 export interface SpecialMissionInfo {
   characterName: string;
   characterRole: string;
   characterAvatar: string;
   eventTitle: string;
   quote: string;
+  /** 1 = Especial 1 (3 min -> +1 item), 2 = Especial 2 Premium (10 min -> +3 items) */
+  specialTier?: 1 | 2;
+  /** Preview of bonus item rewarded upon completing this special mission */
+  bonusItemReward?: SpecialItemReward;
 }
 
 export interface ContractOffer {
@@ -74,6 +135,17 @@ export interface ContractCompletionResult {
   newLevel: number;
   newlyUnlockedNames: string[];
   rewardBonusEur: number;
+  /** True when a completed contract was a special/on-site contract for Supermercado do Legit */
+  completedLegitSpecial?: boolean;
+  /** Location ID of any completed special contact mission (Legit / Muzeka / Rubens / SETS) */
+  completedSpecialLocationId?: string;
+  /** Bonus item rewarded upon completing a special establishment mission */
+  bonusItemReward?: SpecialItemReward;
+}
+
+export interface ContractBreachPenaltyEvent {
+  contractName: string;
+  penaltyEur: number;
 }
 
 export class ContractSystem {
@@ -87,7 +159,9 @@ export class ContractSystem {
   private baseLevel: BaseHqLevel = 1;
   private nextContractSeq = 1;
   private spawnAccumSec = 0;
-  private readonly onSiteLastCheckedAt = new Map<string, number>();
+  private readonly onSiteQuickLastAt = new Map<string, number>();
+  private readonly onSitePremiumLastAt = new Map<string, number>();
+  private readonly pendingExpiredPenalties: ContractBreachPenaltyEvent[] = [];
   private skillBonuses: SkillBonusesSnapshot | null = null;
 
   constructor(locations: DeliveryLocation[]) {
@@ -150,6 +224,38 @@ export class ContractSystem {
     };
   }
 
+  /**
+   * Dynamically partitions total warehouse capacity across the distinct cargo categories
+   * unlocked by the player in the Skill Tree (ready for future purchasable warehouses).
+   */
+  public getWarehouseCategoryStats(): Array<{
+    category: CargoCategory;
+    used: number;
+    capacity: number;
+  }> {
+    const totalCap = getWarehouseCapacity(this.baseLevel, this.companyLevel);
+    const catSet = new Set<CargoCategory>();
+    if (this.skillBonuses) {
+      for (const cid of this.skillBonuses.unlockedCargoIds) {
+        const meta = CARGO_META[cid];
+        if (meta) catSet.add(meta.category);
+      }
+    }
+    if (catSet.size === 0) catSet.add('carga_seca');
+    // Include any category currently held in warehouse even if skills were reset
+    for (const c of this.accepted) catSet.add(c.cargoCategory);
+
+    const cats = Array.from(catSet);
+    const baseShare = Math.max(1, Math.floor(totalCap / cats.length));
+    const remainder = Math.max(0, totalCap - baseShare * cats.length);
+
+    return cats.map((category, idx) => {
+      const cap = baseShare + (idx < remainder ? 1 : 0);
+      const used = this.accepted.filter((c) => c.cargoCategory === category).length;
+      return { category, used, capacity: cap };
+    });
+  }
+
   public getOffers(): ContractOffer[] {
     return this.offers;
   }
@@ -200,6 +306,13 @@ export class ContractSystem {
       c.deliveryTimeLeftSec = Math.max(0, c.deliveryTimeLeftSec - dt);
       // Only remove expired contracts if still sitting unstarted in warehouse for a long time past 0
       if (c.status === 'in_warehouse' && c.deliveryTimeLeftSec <= 0) {
+        const penaltyEur = this.calculateBreachPenaltyEur(c);
+        if (penaltyEur > 0) {
+          this.pendingExpiredPenalties.push({
+            contractName: `${c.locationName} — ${c.cargoLabel}`,
+            penaltyEur,
+          });
+        }
         this.accepted.splice(i, 1);
         changed = true;
       }
@@ -218,6 +331,28 @@ export class ContractSystem {
     }
 
     return changed;
+  }
+
+  /**
+   * Estimates the average time (in seconds at 1x speed) to deliver `totalLoads` to `loc`
+   * in automatic mode (round-trip travel from Base HQ + stop handovers), then sets the
+   * contract deadline to exactly 250% (2.5x) of that time so hoarding contracts risks fines.
+   */
+  private computeDeliveryDurationSec(
+    loc: DeliveryLocation,
+    totalLoads: number,
+    vehicleSlots = 4,
+  ): number {
+    const base = this.locations.find((l) => l.kind === 'base');
+    const bx = base ? base.buildingPos[0] : -220;
+    const bz = base ? base.buildingPos[1] : 230;
+    const directDist = Math.hypot(loc.buildingPos[0] - bx, loc.buildingPos[1] - bz);
+    const avgSpeedMs = directDist > 500 ? 20 : 15;
+    // Round-trip road distance (~1.25x straight-line) per trip
+    const tripTravelSec = Math.max(22, (directDist * 2 * 1.25) / avgSpeedMs);
+    const trips = Math.max(1, Math.ceil(totalLoads / Math.max(1, vehicleSlots)));
+    const autoDeliverySec = trips * tripTravelSec + totalLoads * 4.5;
+    return Math.max(75, Math.round(autoDeliverySec * 2.5));
   }
 
   private tryGenerateOffer(preferStarterCompatible: boolean, activeVehicle?: FleetVehicleSpec): boolean {
@@ -278,8 +413,12 @@ export class ContractSystem {
 
     // Shorter acceptance window (50s..85s) so unaccepted offers rotate dynamically
     const acceptDurationSec = Math.round(50 + Math.random() * 35);
-    // Generous delivery window scaled by total loads so multi-trip contracts never expire mid-route
-    const deliveryDurationSec = Math.round(240 + totalLoads * 45 + Math.random() * 60);
+    // Delivery deadline = 250% of average automatic delivery time from Base HQ
+    const deliveryDurationSec = this.computeDeliveryDurationSec(
+      chosenLoc,
+      totalLoads,
+      activeVehicle?.slots ?? 4,
+    );
 
     const weightPerLoadKg =
       meta.category === 'container'
@@ -288,15 +427,16 @@ export class ContractSystem {
           ? 420
           : 180;
     const weightKg = totalLoads * weightPerLoadKg;
-    // Higher, more rewarding per-load payouts with live market price fluctuation + player money skill applied
+    // Higher, more rewarding per-load payouts with live market price fluctuation + player money & sector mastery applied
     const playerMoneyMult = this.skillBonuses?.playerMoneyMult ?? 1;
+    const catMasteryMult = this.skillBonuses?.categoryMasteryMult?.[meta.category] ?? 1;
     const rewardPerLoadEur = Math.max(
       22,
-      Math.round(meta.basePay * 0.42 * payMult * (1 + priceDeltaPct / 100) * playerMoneyMult),
+      Math.round(meta.basePay * 0.42 * payMult * (1 + priceDeltaPct / 100) * playerMoneyMult * catMasteryMult),
     );
     const rewardEur = rewardPerLoadEur * totalLoads;
     const baseXp = Math.round(
-      meta.baseXp * (0.65 + totalLoads * 0.14) * (1 + (this.companyLevel - 1) * 0.01),
+      meta.baseXp * (0.65 + totalLoads * 0.14) * (1 + (this.companyLevel - 1) * 0.01) * catMasteryMult,
     );
 
     void activeVehicle;
@@ -328,7 +468,100 @@ export class ContractSystem {
     return true;
   }
 
-  public acceptOffer(offerId: string): { ok: boolean; error?: string } {
+  /**
+   * Emergency dispatch used by the Company Auto-Dispatcher so no vehicle (player or hired driver)
+   * ever sits idle in the yard for more than 15 seconds when compatible cargos are unlocked.
+   */
+  public dispatchUrgentContractForVehicle(
+    vehicle: FleetVehicleSpec,
+    dispatcherFeeRatio = 0.02,
+  ): boolean {
+    const alreadyWaiting = this.accepted.some(
+      (c) =>
+        c.status === 'in_warehouse' &&
+        c.remainingLoads > 0 &&
+        canVehicleCarry(vehicle, c.cargoCategory),
+    );
+    if (alreadyWaiting) return false;
+
+    const unlockedCargos = this.skillBonuses?.unlockedCargoIds ?? null;
+    const candidatePairs: Array<{ loc: DeliveryLocation; cargoId: string }> = [];
+    for (const loc of this.locations) {
+      if (getUnlockLevelForLocation(loc) > this.companyLevel) continue;
+      for (const cid of loc.acceptedCargoIds) {
+        const meta = CARGO_META[cid];
+        if (!meta) continue;
+        if (unlockedCargos && !unlockedCargos.has(cid)) continue;
+        if (!canVehicleCarry(vehicle, meta.category)) continue;
+        candidatePairs.push({ loc, cargoId: cid });
+      }
+    }
+    if (candidatePairs.length === 0) return false;
+
+    const picked = candidatePairs[Math.floor(Math.random() * candidatePairs.length)];
+    const chosenLoc = picked.loc;
+    const cargoId = picked.cargoId;
+    const meta = CARGO_META[cargoId];
+
+    const totalLoads = Math.max(2, Math.min(vehicle.slots * 2, vehicle.slots + Math.floor(Math.random() * 3)));
+    const rawDelta = Math.round(-10 + Math.random() * 35);
+    const priceDeltaPct = Math.max(-10, Math.min(25, rawDelta));
+    const payMult = 1 + (this.companyLevel - 1) * 0.02;
+    const deliveryDurationSec = this.computeDeliveryDurationSec(chosenLoc, totalLoads, vehicle.slots);
+    const weightPerLoadKg =
+      meta.category === 'container'
+        ? 950
+        : meta.category === 'granel' || meta.category === 'perigosos'
+          ? 420
+          : 180;
+    const weightKg = totalLoads * weightPerLoadKg;
+    const playerMoneyMult = this.skillBonuses?.playerMoneyMult ?? 1;
+    const catMasteryMult = this.skillBonuses?.categoryMasteryMult?.[meta.category] ?? 1;
+    const basePerLoad = Math.max(
+      22,
+      Math.round(meta.basePay * 0.42 * payMult * (1 + priceDeltaPct / 100) * playerMoneyMult * catMasteryMult),
+    );
+    const feeMult = dispatcherFeeRatio > 0 ? Math.max(0.5, 1 - dispatcherFeeRatio) : 1;
+    const rewardPerLoadEur = Math.max(1, Math.round(basePerLoad * feeMult));
+    const rewardEur = rewardPerLoadEur * totalLoads;
+    const baseXp = Math.round(
+      meta.baseXp * (0.65 + totalLoads * 0.14) * (1 + (this.companyLevel - 1) * 0.01) * catMasteryMult,
+    );
+
+    const accepted: AcceptedContract = {
+      id: `ctr-${this.nextContractSeq++}`,
+      locationId: chosenLoc.id,
+      locationName: chosenLoc.name,
+      locationKind: chosenLoc.kind,
+      cargoId,
+      cargoLabel: meta.label,
+      cargoIcon: meta.icon,
+      cargoCategory: meta.category,
+      animationKind: meta.anim,
+      totalLoads,
+      weightPerLoadKg,
+      weightKg,
+      priceDeltaPct,
+      rewardPerLoadEur,
+      rewardEur,
+      baseXp,
+      bonusXpPct: 5,
+      acceptTimeLeftSec: 0,
+      acceptDurationSec: 60,
+      deliveryDurationSec,
+      deliveryTimeLeftSec: deliveryDurationSec,
+      status: 'in_warehouse',
+      deliveredLoads: 0,
+      remainingLoads: totalLoads,
+      inTransitLoads: 0,
+      tripsCompleted: 0,
+    };
+
+    this.accepted.push(accepted);
+    return true;
+  }
+
+  public acceptOffer(offerId: string, dispatcherFeeRatio = 0): { ok: boolean; error?: string } {
     const { used, capacity } = this.getWarehouseStats();
     if (used >= capacity) {
       return {
@@ -340,9 +573,25 @@ export class ContractSystem {
     const idx = this.offers.findIndex((o) => o.id === offerId);
     if (idx === -1) return { ok: false, error: 'Este contrato já expirou.' };
 
+    const offerPreview = this.offers[idx];
+    const catStats = this.getWarehouseCategoryStats();
+    const catSlot = catStats.find((s) => s.category === offerPreview.cargoCategory);
+    if (catSlot && catSlot.used >= catSlot.capacity) {
+      return {
+        ok: false,
+        error: `Setor de ${offerPreview.cargoCategory.replace('_', ' ')} no Armazém lotado (${catSlot.used}/${catSlot.capacity})! Os espaços são divididos entre os tipos de carga desbloqueados.`,
+      };
+    }
+
     const [offer] = this.offers.splice(idx, 1);
+    // Deduct 2% Auto-Dispatcher commission when accepted automatically by Company Staff
+    const feeMult = dispatcherFeeRatio > 0 ? Math.max(0.5, 1 - dispatcherFeeRatio) : 1;
+    const adjustedPerLoad = Math.max(1, Math.round(offer.rewardPerLoadEur * feeMult));
+    const adjustedTotal = adjustedPerLoad * offer.totalLoads;
     const accepted: AcceptedContract = {
       ...offer,
+      rewardPerLoadEur: adjustedPerLoad,
+      rewardEur: adjustedTotal,
       deliveryTimeLeftSec: offer.deliveryDurationSec,
       status: 'in_warehouse',
       deliveredLoads: 0,
@@ -352,6 +601,39 @@ export class ContractSystem {
     };
     this.accepted.push(accepted);
     return { ok: true };
+  }
+
+  /**
+   * Computes the 2x breach fine for cancelling or failing an accepted contract.
+   * Supermercado do Legit contracts are exempt from breach fines; Resistência a Multas reduces fine by 5%/lvl.
+   */
+  public calculateBreachPenaltyEur(c: AcceptedContract): number {
+    if (c.locationId === 'comp-super-1' || c.locationName.toLowerCase().includes('legit')) {
+      return 0;
+    }
+    const baseRemainingEur = Math.max(0, c.remainingLoads * c.rewardPerLoadEur);
+    const fineMult = this.skillBonuses?.finePenaltyMult ?? 1;
+    return Math.round(baseRemainingEur * 2 * fineMult);
+  }
+
+  public consumeExpiredPenalties(): ContractBreachPenaltyEvent[] {
+    if (this.pendingExpiredPenalties.length === 0) return [];
+    return this.pendingExpiredPenalties.splice(0, this.pendingExpiredPenalties.length);
+  }
+
+  public cancelAcceptedContract(
+    contractId: string,
+  ): { ok: boolean; error?: string; penaltyEur?: number; contractName?: string } {
+    const idx = this.accepted.findIndex((c) => c.id === contractId);
+    if (idx === -1) return { ok: false, error: 'Contrato não encontrado no Armazém.' };
+    const c = this.accepted[idx];
+    if (c.status === 'in_transit') {
+      return { ok: false, error: 'Não é possível cancelar um contrato que está em entrega.' };
+    }
+    const penaltyEur = this.calculateBreachPenaltyEur(c);
+    const contractName = `${c.locationName} — ${c.cargoLabel}`;
+    this.accepted.splice(idx, 1);
+    return { ok: true, penaltyEur, contractName };
   }
 
   /**
@@ -366,40 +648,133 @@ export class ContractSystem {
     offer?: ContractOffer;
     cooldownRemainingSec?: number;
   } {
+    const isMuzeka = locationId === 'comp-padaria-muzeka';
+    const isRubens = locationId === 'farm-rubens';
+    const isSets = locationId === 'farm-viveiro-sets';
     const now = Date.now();
-    const last = this.onSiteLastCheckedAt.get(locationId) ?? 0;
-    const elapsedSec = (now - last) / 1000;
-    if (last > 0 && elapsedSec < 90) {
-      return { available: false, cooldownRemainingSec: Math.ceil(90 - elapsedSec) };
-    }
-    this.onSiteLastCheckedAt.set(locationId, now);
 
-    // First visit in the session has a slightly friendlier chance so the player can experience it;
-    // subsequent visits are rarer (~45%)
-    const chance = last === 0 ? 0.75 : 0.45;
-    if (Math.random() > chance) {
-      return { available: false };
+    // Two special contract tiers for every special business (Legit, Muzeka, Rubens, SETS):
+    // 1) Quick Special (every 3 min = 180s): pays +15%..+25% extra
+    // 2) Premium Special (every 10 min = 600s): pays +65%..+90% extra & +40% bonus XP!
+    const QUICK_COOLDOWN_SEC = 180;
+    const PREMIUM_COOLDOWN_SEC = 600;
+
+    const lastPremium = this.onSitePremiumLastAt.get(locationId) ?? 0;
+    const lastQuick = this.onSiteQuickLastAt.get(locationId) ?? 0;
+    const premiumElapsed = lastPremium === 0 ? PREMIUM_COOLDOWN_SEC : (now - lastPremium) / 1000;
+    const quickElapsed = lastQuick === 0 ? QUICK_COOLDOWN_SEC : (now - lastQuick) / 1000;
+
+    const premiumReady = premiumElapsed >= PREMIUM_COOLDOWN_SEC;
+    const quickReady = quickElapsed >= QUICK_COOLDOWN_SEC;
+
+    if (!premiumReady && !quickReady) {
+      const waitQuick = Math.ceil(QUICK_COOLDOWN_SEC - quickElapsed);
+      const waitPrem = Math.ceil(PREMIUM_COOLDOWN_SEC - premiumElapsed);
+      return { available: false, cooldownRemainingSec: Math.min(waitQuick, waitPrem) };
+    }
+
+    const isFirstVisit = lastPremium === 0 && lastQuick === 0;
+    const isPremium = premiumReady;
+    if (isPremium) {
+      this.onSitePremiumLastAt.set(locationId, now);
+    } else {
+      this.onSiteQuickLastAt.set(locationId, now);
     }
 
     const loc = this.locations.find((l) => l.id === locationId);
     if (!loc) return { available: false };
-    const cargoId = loc.acceptedCargoIds[0] ?? 'supermercado';
+    const cargoId = isMuzeka
+      ? 'padaria'
+      : isRubens
+        ? 'trigo_farinha'
+        : isSets
+          ? 'mudas_frutiferas'
+          : (loc.acceptedCargoIds[0] ?? 'supermercado');
     const meta = CARGO_META[cargoId] ?? CARGO_META.supermercado;
 
     const totalLoads = this.companyLevel <= 2 ? 4 : Math.min(14, 4 + this.companyLevel);
     const payMult = 1 + (this.companyLevel - 1) * 0.02;
-    // Worth more than normal contracts (+12..+22%), slightly below the 10–15 min special event!
-    const priceDeltaPct = Math.round(12 + Math.random() * 10);
+    const farmBonusMult = isRubens || isSets ? 1.18 : 1.0;
+    // Premium (10 min) pays MUCH more (+65%..+90%); Quick (3 min) pays a solid bonus (+15%..+25%)
+    const priceDeltaPct = isPremium
+      ? Math.round(65 + Math.random() * 25)
+      : Math.round(15 + Math.random() * 10);
     const rewardPerLoadEur = Math.max(
-      28,
-      Math.round(meta.basePay * 0.44 * payMult * (1 + priceDeltaPct / 100)),
+      32,
+      Math.round(meta.basePay * 0.48 * payMult * farmBonusMult * (1 + priceDeltaPct / 100)),
     );
     const rewardEur = rewardPerLoadEur * totalLoads;
+    const xpTierMult = isPremium ? 1.45 : 1.15;
     const baseXp = Math.round(
-      meta.baseXp * 1.15 * (0.68 + totalLoads * 0.14) * (1 + (this.companyLevel - 1) * 0.01),
+      meta.baseXp * xpTierMult * (0.68 + totalLoads * 0.14) * (1 + (this.companyLevel - 1) * 0.01),
     );
     const weightPerLoadKg = 180;
-    const deliveryDurationSec = Math.round(280 + totalLoads * 48);
+    const deliveryDurationSec = this.computeDeliveryDurationSec(loc, totalLoads, 4);
+    const tierTag = isPremium ? '🌟 ESPECIAL 2 • PREMIUM (10 min)' : '⭐ ESPECIAL 1 (3 min)';
+    const specialTier: 1 | 2 = isPremium ? 2 : 1;
+    const estItem = SPECIAL_ESTABLISHMENT_ITEMS[loc.id];
+    const bonusItemReward: SpecialItemReward | undefined = estItem
+      ? {
+          ...estItem,
+          quantity: specialTier === 2 ? 3 : 1,
+        }
+      : undefined;
+
+    const specialMission: SpecialMissionInfo = isMuzeka
+      ? {
+          characterName: 'Muzeka',
+          characterRole: 'Dono da Padaria do Muzeka',
+          characterAvatar: '🥖',
+          eventTitle: `${tierTag} • Padaria do Muzeka`,
+          quote: isPremium
+            ? 'Fornada gigante de pães e bolos artesanais! Pagamento premium para entregar nas casas agora!'
+            : 'Acabaram de sair pães e bolos fresquinhos! Leve essas encomendas para as casas!',
+          specialTier,
+          bonusItemReward,
+        }
+      : isRubens
+        ? {
+            characterName: 'Rubens',
+            characterRole: 'Dono da Fazenda do Rubens',
+            characterAvatar: '🚜',
+            eventTitle: isFirstVisit
+              ? '🌟 11ª Missão • Conhecendo a Fazenda do Rubens (Trigo)'
+              : `${tierTag} • Fazenda do Rubens (Farinha & Trigo)`,
+            quote: isFirstVisit
+              ? 'Prazer te receber na Fazenda do Rubens! Leve este carregamento de trigo e farinha para a cidade.'
+              : isPremium
+                ? 'Colheita recorde de trigo e farinha na fazenda! Frete premium exclusivo para você!'
+                : 'Preparamos mais lotes de farinha, trigo e produtos frescos da fazenda para distribuir na cidade!',
+            specialTier,
+            bonusItemReward,
+          }
+        : isSets
+          ? {
+              characterName: 'SETS',
+              characterRole: 'Dono do Viveiro Ribeira Verde dos SETS',
+              characterAvatar: '🌿',
+              eventTitle: isFirstVisit
+                ? '🌟 11ª Missão • Paisagismo do Rubens (Mudas Frutíferas)'
+                : `${tierTag} • Viveiro Ribeira Verde dos SETS`,
+              quote: isFirstVisit
+                ? 'O Rubens pediu um projeto de paisagismo! Leve essas plantas e mudas frutíferas das nossas estufas.'
+                : isPremium
+                  ? 'Lote raro de mudas frutíferas selecionadas nas estufas — pagamento premium exclusivo para você!'
+                  : 'Novas mudas frutíferas e plantas ornamentais estão prontas nas estufas para entrega!',
+              specialTier,
+              bonusItemReward,
+            }
+          : {
+              characterName: 'Legit',
+              characterRole: 'Dono do Supermercado do Legit',
+              characterAvatar: '🛒',
+              eventTitle: `${tierTag} • Supermercado do Legit`,
+              quote: isPremium
+                ? 'Chegou uma remessa VIP gigantesca aqui no Supermercado do Legit — pagamento premium + 3 Energéticos só para você!'
+                : 'Que bom que passou por aqui! Separei um lote especial + 1 Energético para quem vem direto na loja.',
+              specialTier,
+              bonusItemReward,
+            };
 
     const offer: ContractOffer = {
       id: `ctr-${this.nextContractSeq++}`,
@@ -422,13 +797,7 @@ export class ContractSystem {
       acceptTimeLeftSec: 120,
       acceptDurationSec: 120,
       deliveryDurationSec,
-      specialMission: {
-        characterName: 'Legit',
-        characterRole: 'Dono do Supermercado do Legit',
-        characterAvatar: '🛒',
-        eventTitle: 'Contrato Raro Presencial • Supermercado do Legit',
-        quote: 'Que bom que passou por aqui! Separei um lote especial para quem vem direto na loja.',
-      },
+      specialMission,
     };
     return { available: true, offer };
   }
@@ -463,7 +832,10 @@ export class ContractSystem {
     const isResidentialDistribution =
       contract.locationKind === 'house' ||
       contract.cargoId === 'encomendas' ||
-      contract.cargoId === 'cartas';
+      contract.cargoId === 'cartas' ||
+      contract.cargoId === 'padaria' ||
+      contract.cargoId === 'trigo_farinha' ||
+      contract.cargoId === 'mudas_frutiferas';
 
     let pool: DeliveryLocation[];
     if (isResidentialDistribution) {
@@ -542,7 +914,13 @@ export class ContractSystem {
     vehicle: FleetVehicleSpec,
   ): { ok: boolean; loadsClaimed?: number; grossRewardEur?: number } {
     const contract = this.accepted.find((c) => c.id === contractId);
-    if (!contract || contract.status !== 'in_warehouse' || contract.remainingLoads <= 0) {
+    // Special character contracts are EXCLUSIVE to the player — hired drivers can never claim them!
+    if (
+      !contract ||
+      contract.specialMission ||
+      contract.status !== 'in_warehouse' ||
+      contract.remainingLoads <= 0
+    ) {
       return { ok: false };
     }
     if (!canVehicleCarry(vehicle, contract.cargoCategory)) {
@@ -634,6 +1012,9 @@ export class ContractSystem {
     let baseXp = 18;
     let bonusApplied = false;
     let rewardBonusEur = 0;
+    let completedLegitSpecial = false;
+    let completedSpecialLocationId: string | undefined;
+    let bonusItemReward: SpecialItemReward | undefined;
 
     if (this.activeContractId) {
       const idx = this.accepted.findIndex((c) => c.id === this.activeContractId);
@@ -656,6 +1037,23 @@ export class ContractSystem {
           baseXp = contract.baseXp;
           if (contract.deliveryTimeLeftSec > 0) {
             bonusApplied = true;
+          }
+          if (contract.specialMission) {
+            completedSpecialLocationId = contract.locationId;
+            if (contract.locationId === 'comp-super-1') {
+              completedLegitSpecial = true;
+            }
+            if (contract.specialMission.bonusItemReward) {
+              bonusItemReward = contract.specialMission.bonusItemReward;
+            } else {
+              const estItem = SPECIAL_ESTABLISHMENT_ITEMS[contract.locationId];
+              if (estItem) {
+                bonusItemReward = {
+                  ...estItem,
+                  quantity: contract.specialMission.specialTier === 2 ? 3 : 1,
+                };
+              }
+            }
           }
           this.accepted.splice(idx, 1);
           this.activeContractId = null;
@@ -714,6 +1112,9 @@ export class ContractSystem {
       newLevel: this.companyLevel,
       newlyUnlockedNames,
       rewardBonusEur,
+      completedLegitSpecial,
+      completedSpecialLocationId,
+      bonusItemReward,
     };
   }
 }

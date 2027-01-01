@@ -1,4 +1,5 @@
 import {
+  createDefaultVehicleUpgrade,
   createInitialGaragesState,
   GARAGE_CONFIGS,
   STARTER_VEHICLE,
@@ -6,6 +7,8 @@ import {
   type GarageSizeLevel,
   type GarageSlotTier,
   type GarageState,
+  type VehicleUpgradeLevel,
+  type VehicleUpgradeState,
 } from '../types/logistics';
 import type { AcceptedContract } from './ContractSystem';
 import type { HiredDriver } from './DriverSystem';
@@ -15,9 +18,21 @@ export const SAVE_SLOT_IDS: SaveSlotId[] = [1, 2, 3];
 
 export interface CompanyProfile {
   name: string;
+  /** Name of the player's own driver profile */
+  driverName?: string;
   colorHex: string;
   money: number;
   completedDeliveries: number;
+  /** Count of completed special/on-site contracts for Supermercado do Legit (unlocks Padaria do Muzeka at 10) */
+  legitSpecialCompleted?: number;
+  /** Count of completed special/on-site contracts for Padaria do Muzeka (unlocks Fazenda do Rubens at 10) */
+  muzekaSpecialCompleted?: number;
+  /** Count of completed special/on-site contracts for Fazenda do Rubens (unlocks Viveiro dos SETS at 10) */
+  rubensSpecialCompleted?: number;
+  /** Collected special items rewarded by establishment missions (e.g. { energetico: 4 }) */
+  specialItems?: Record<string, number>;
+  /** True once Legit's Level 3 welcome intro dialog has been shown */
+  legitIntroShown?: boolean;
   companyLevel: number;
   xp: number;
   baseLevel: BaseHqLevel;
@@ -25,6 +40,8 @@ export interface CompanyProfile {
   ownedVehicleIds: string[];
   /** Parallel array to ownedVehicleIds: 'base-hq' or a garage ID ('garage-norte', etc.) */
   vehicleHomes: string[];
+  /** Parallel array to ownedVehicleIds: per-vehicle 3x3 upgrades */
+  vehicleUpgrades: VehicleUpgradeState[];
   hiredDrivers: HiredDriver[];
   acceptedContracts: AcceptedContract[];
   skillLevels: Record<string, number>;
@@ -78,7 +95,18 @@ function normalizeProfile(raw: unknown): CompanyProfile | null {
     const garages: GarageState[] = GARAGE_CONFIGS.map((cfg) => {
       const found = rawGarages.find((g) => g && g.id === cfg.id);
       if (!found) {
-        return { id: cfg.id, owned: false, sizeLevel: 1, slotsCount: 1, slotTier: 1 };
+        const rawSpecialItems =
+      parsed.specialItems && typeof parsed.specialItems === 'object'
+        ? (parsed.specialItems as Record<string, unknown>)
+        : {};
+    const specialItems: Record<string, number> = {};
+    for (const [k, v] of Object.entries(rawSpecialItems)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        specialItems[k] = Math.floor(v);
+      }
+    }
+
+    return { id: cfg.id, owned: false, sizeLevel: 1, slotsCount: 1, slotTier: 1 };
       }
       const sizeLevel: GarageSizeLevel =
         found.sizeLevel === 3 ? 3 : found.sizeLevel === 2 ? 2 : 1;
@@ -89,7 +117,18 @@ function normalizeProfile(raw: unknown): CompanyProfile | null {
           : 1;
       const slotTier: GarageSlotTier =
         found.slotTier === 3 ? 3 : found.slotTier === 2 ? 2 : 1;
-      return {
+      const rawSpecialItems =
+      parsed.specialItems && typeof parsed.specialItems === 'object'
+        ? (parsed.specialItems as Record<string, unknown>)
+        : {};
+    const specialItems: Record<string, number> = {};
+    for (const [k, v] of Object.entries(rawSpecialItems)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        specialItems[k] = Math.floor(v);
+      }
+    }
+
+    return {
         id: cfg.id,
         owned: Boolean(found.owned),
         sizeLevel,
@@ -103,11 +142,49 @@ function normalizeProfile(raw: unknown): CompanyProfile | null {
       typeof rawHomes[idx] === 'string' && rawHomes[idx].length > 0 ? rawHomes[idx] : 'base-hq',
     );
 
+    const clampUpg = (v: unknown): VehicleUpgradeLevel => {
+      if (v === 1 || v === 2 || v === 3) return v;
+      return 0;
+    };
+    const rawUpgrades = Array.isArray(parsed.vehicleUpgrades) ? parsed.vehicleUpgrades : [];
+    const vehicleUpgrades: VehicleUpgradeState[] = owned.map((_, idx) => {
+      const u = rawUpgrades[idx] as Partial<VehicleUpgradeState> | undefined;
+      if (!u || typeof u !== 'object') return createDefaultVehicleUpgrade();
+      const rawSpecialItems =
+      parsed.specialItems && typeof parsed.specialItems === 'object'
+        ? (parsed.specialItems as Record<string, unknown>)
+        : {};
+    const specialItems: Record<string, number> = {};
+    for (const [k, v] of Object.entries(rawSpecialItems)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        specialItems[k] = Math.floor(v);
+      }
+    }
+
+    return {
+        speedLevel: clampUpg(u.speedLevel),
+        capacityLevel: clampUpg(u.capacityLevel),
+        futureLevel: clampUpg(u.futureLevel),
+      };
+    });
+
     const rawDrivers = Array.isArray(parsed.hiredDrivers) ? parsed.hiredDrivers : [];
     const hiredDrivers: HiredDriver[] = rawDrivers
       .filter((d): d is HiredDriver => Boolean(d && typeof d.id === 'string' && typeof d.name === 'string'))
       .map((d) => ({
         ...d,
+        license: d.license === 'C+E' || d.license === 'C' || d.license === 'B' ? d.license : 'B',
+        xp: typeof d.xp === 'number' && Number.isFinite(d.xp) ? Math.max(0, Math.floor(d.xp)) : 0,
+        salaryEur:
+          typeof d.salaryEur === 'number' && Number.isFinite(d.salaryEur)
+            ? Math.max(10, Math.floor(d.salaryEur))
+            : 12 + (d.level ?? 1) * 5,
+        skills: {
+          economia: d.skills?.economia ?? 0,
+          pontualidade: d.skills?.pontualidade ?? 0,
+          seguranca: d.skills?.seguranca ?? 0,
+          longaDistancia: d.skills?.longaDistancia ?? 0,
+        },
         // Reset mid-route transient state cleanly on reload so drivers resume smoothly
         status: 'idle',
         activeContractId: null,
@@ -140,8 +217,23 @@ function normalizeProfile(raw: unknown): CompanyProfile | null {
       }
     }
 
+    const rawSpecialItems =
+      parsed.specialItems && typeof parsed.specialItems === 'object'
+        ? (parsed.specialItems as Record<string, unknown>)
+        : {};
+    const specialItems: Record<string, number> = {};
+    for (const [k, v] of Object.entries(rawSpecialItems)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        specialItems[k] = Math.floor(v);
+      }
+    }
+
     return {
       name: parsed.name,
+      driverName:
+        typeof parsed.driverName === 'string' && parsed.driverName.trim().length > 0
+          ? parsed.driverName.trim()
+          : 'Motorista',
       colorHex: parsed.colorHex,
       money:
         typeof parsed.money === 'number' && Number.isFinite(parsed.money)
@@ -149,6 +241,20 @@ function normalizeProfile(raw: unknown): CompanyProfile | null {
           : 0,
       completedDeliveries:
         typeof parsed.completedDeliveries === 'number' ? Math.max(0, Math.floor(parsed.completedDeliveries)) : 0,
+      legitSpecialCompleted:
+        typeof parsed.legitSpecialCompleted === 'number'
+          ? Math.max(0, Math.floor(parsed.legitSpecialCompleted))
+          : 0,
+      muzekaSpecialCompleted:
+        typeof parsed.muzekaSpecialCompleted === 'number'
+          ? Math.max(0, Math.floor(parsed.muzekaSpecialCompleted))
+          : 0,
+      rubensSpecialCompleted:
+        typeof parsed.rubensSpecialCompleted === 'number'
+          ? Math.max(0, Math.floor(parsed.rubensSpecialCompleted))
+          : 0,
+      specialItems,
+      legitIntroShown: parsed.legitIntroShown === true,
       companyLevel:
         typeof parsed.companyLevel === 'number' && parsed.companyLevel >= 1
           ? Math.floor(parsed.companyLevel)
@@ -158,6 +264,7 @@ function normalizeProfile(raw: unknown): CompanyProfile | null {
       garages: garages.length > 0 ? garages : createInitialGaragesState(),
       ownedVehicleIds: owned,
       vehicleHomes,
+      vehicleUpgrades,
       hiredDrivers,
       acceptedContracts,
       skillLevels,

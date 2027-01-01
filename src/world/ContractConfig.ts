@@ -11,12 +11,15 @@ export interface CargoMetaInfo {
 }
 
 export const CARGO_META: Record<string, CargoMetaInfo> = {
-  encomendas: { label: 'Encomendas', icon: '📦', category: 'carga_seca', anim: 'parcel', basePay: 68, baseXp: 34 },
-  cartas: { label: 'Cartas & Documentos', icon: '✉️', category: 'carga_seca', anim: 'letter', basePay: 58, baseXp: 30 },
-  supermercado: { label: 'Supermercado', icon: '🛒', category: 'carga_seca', anim: 'parcel', basePay: 96, baseXp: 46 },
-  eletrodomesticos: { label: 'Eletrodomésticos', icon: '📺', category: 'carga_seca', anim: 'parcel', basePay: 92, baseXp: 44 },
-  escritorio: { label: 'Material de Escritório', icon: '🗂️', category: 'carga_seca', anim: 'letter', basePay: 88, baseXp: 42 },
-  vestuario: { label: 'Roupas & Calçados', icon: '👕', category: 'carga_seca', anim: 'parcel', basePay: 82, baseXp: 38 },
+  encomendas: { label: 'Encomendas', icon: '📦', category: 'carga_seca', anim: 'parcel', basePay: 75, baseXp: 34 },
+  cartas: { label: 'Cartas & Documentos', icon: '✉️', category: 'carga_seca', anim: 'letter', basePay: 64, baseXp: 30 },
+  supermercado: { label: 'Supermercado', icon: '🛒', category: 'carga_seca', anim: 'parcel', basePay: 106, baseXp: 46 },
+  padaria: { label: 'Padaria (Pães & Bolos)', icon: '🥖', category: 'carga_seca', anim: 'parcel', basePay: 118, baseXp: 54 },
+  trigo_farinha: { label: 'Farinha & Trigo', icon: '🌾', category: 'carga_seca', anim: 'parcel', basePay: 168, baseXp: 70 },
+  mudas_frutiferas: { label: 'Plantas & Mudas Frutíferas', icon: '🌱', category: 'carga_seca', anim: 'parcel', basePay: 178, baseXp: 76 },
+  eletrodomesticos: { label: 'Eletrodomésticos', icon: '📺', category: 'carga_seca', anim: 'parcel', basePay: 101, baseXp: 44 },
+  escritorio: { label: 'Material de Escritório', icon: '🗂️', category: 'carga_seca', anim: 'letter', basePay: 97, baseXp: 42 },
+  vestuario: { label: 'Roupas & Calçados', icon: '👕', category: 'carga_seca', anim: 'parcel', basePay: 90, baseXp: 38 },
   ferramentas: { label: 'Ferramentas & Peças', icon: '🔧', category: 'carga_seca', anim: 'parcel', basePay: 94, baseXp: 44 },
   laticinios: { label: 'Laticínios', icon: '🧀', category: 'refrigerado', anim: 'parcel', basePay: 135, baseXp: 58 },
   frutas: { label: 'Frutas Frescas', icon: '🍇', category: 'refrigerado', anim: 'parcel', basePay: 140, baseXp: 60 },
@@ -24,10 +27,10 @@ export const CARGO_META: Record<string, CargoMetaInfo> = {
   farmaceuticos: { label: 'Fármacos Refrigerados', icon: '🧪', category: 'refrigerado', anim: 'letter', basePay: 175, baseXp: 72 },
   bebidas_frias: { label: 'Bebidas Geladas', icon: '🧊', category: 'refrigerado', anim: 'parcel', basePay: 130, baseXp: 55 },
   pescados: { label: 'Pescados Congelados', icon: '🐟', category: 'refrigerado', anim: 'parcel', basePay: 162, baseXp: 68 },
-  graos: { label: 'Grãos a Granel', icon: '🌾', category: 'granel', anim: 'parcel', basePay: 165, baseXp: 70 },
-  azeitonas: { label: 'Safra de Azeitonas', icon: '🫒', category: 'granel', anim: 'parcel', basePay: 155, baseXp: 66 },
-  racao: { label: 'Ração e Insumos', icon: '🚜', category: 'granel', anim: 'parcel', basePay: 172, baseXp: 72 },
-  carga_viva_ovinos: { label: 'Carga Viva (Ovinos)', icon: '🐑', category: 'carga_viva', anim: 'letter', basePay: 210, baseXp: 86 },
+  graos: { label: 'Grãos a Granel', icon: '🌾', category: 'granel', anim: 'parcel', basePay: 188, baseXp: 74 },
+  azeitonas: { label: 'Safra de Azeitonas', icon: '🫒', category: 'granel', anim: 'parcel', basePay: 178, baseXp: 70 },
+  racao: { label: 'Ração e Insumos', icon: '🚜', category: 'granel', anim: 'parcel', basePay: 192, baseXp: 76 },
+  carga_viva_ovinos: { label: 'Carga Viva (Ovinos)', icon: '🐑', category: 'carga_viva', anim: 'letter', basePay: 238, baseXp: 92 },
   madeira: { label: 'Madeira & Cortiça', icon: '🪵', category: 'granel', anim: 'parcel', basePay: 164, baseXp: 68 },
   materiais_obra: { label: 'Materiais de Obra', icon: '🧱', category: 'granel', anim: 'parcel', basePay: 170, baseXp: 70 },
   diesel: { label: 'Diesel Agrícola', icon: '⛽', category: 'perigosos', anim: 'letter', basePay: 205, baseXp: 84 },
@@ -103,6 +106,39 @@ export const SPECIAL_CHARACTER_MISSIONS: SpecialCharacterMissionSeed[] = [
     extraLoads: 2,
   },
   {
+    locationId: 'comp-padaria-muzeka',
+    cargoId: 'padaria',
+    minLevel: 1,
+    characterName: 'Muzeka',
+    characterRole: 'Dono da Padaria do Muzeka',
+    characterAvatar: '🥖',
+    eventTitle: 'Fornada Especial da Padaria do Muzeka',
+    quote: 'Acabaram de sair pães e bolos fresquinhos! Preciso entregar nas casas da cidade agora!',
+    extraLoads: 2,
+  },
+  {
+    locationId: 'farm-rubens',
+    cargoId: 'trigo_farinha',
+    minLevel: 1,
+    characterName: 'Rubens',
+    characterRole: 'Dono da Fazenda do Rubens',
+    characterAvatar: '🚜',
+    eventTitle: 'Distribuição de Farinha & Trigo — Fazenda do Rubens',
+    quote: 'A colheita de trigo foi excelente! Preciso distribuir farinha, trigo e produtos da fazenda pela cidade.',
+    extraLoads: 3,
+  },
+  {
+    locationId: 'farm-viveiro-sets',
+    cargoId: 'mudas_frutiferas',
+    minLevel: 1,
+    characterName: 'SETS',
+    characterRole: 'Dono do Viveiro Ribeira Verde dos SETS',
+    characterAvatar: '🌿',
+    eventTitle: 'Paisagismo & Mudas Frutíferas — Viveiro dos SETS',
+    quote: 'Preparamos mudas frutíferas e plantas selecionadas nas estufas — prontas para entrega!',
+    extraLoads: 3,
+  },
+  {
     locationId: 'comp-ferramentas-1',
     cargoId: 'ferramentas',
     minLevel: 6,
@@ -149,7 +185,15 @@ export const SPECIAL_CHARACTER_MISSIONS: SpecialCharacterMissionSeed[] = [
 ];
 
 export function getUnlockLevelForLocation(loc: DeliveryLocation): number {
-  if (loc.kind === 'house' || loc.id === 'comp-encomendas-1') return 1;
+  if (
+    loc.kind === 'house' ||
+    loc.id === 'comp-encomendas-1' ||
+    loc.id === 'comp-padaria-muzeka' ||
+    loc.id === 'farm-rubens' ||
+    loc.id === 'farm-viveiro-sets'
+  ) {
+    return 1;
+  }
   if (loc.id === 'comp-encomendas-2' || loc.id === 'comp-escritorio-1') return 2;
   if (loc.id === 'comp-vestuario-1' || loc.id === 'comp-escritorio-2') return 3;
   if (loc.id === 'comp-eletro-1' || loc.id === 'comp-vestuario-2') return 4;
@@ -168,7 +212,8 @@ export function getUnlockLevelForLocation(loc: DeliveryLocation): number {
 
 export function getXpRequiredForLevel(level: number): number {
   const n = Math.max(1, Math.floor(level));
-  return Math.round(100 + (n - 1) * 55 + Math.pow(n - 1, 1.32) * 18);
+  // 30% easier leveling progression across all company levels
+  return Math.max(40, Math.round((100 + (n - 1) * 55 + Math.pow(n - 1, 1.32) * 18) * 0.7));
 }
 
 export function getWarehouseCapacity(baseLevel: BaseHqLevel, companyLevel: number): number {
